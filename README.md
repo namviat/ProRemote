@@ -59,7 +59,11 @@ gradle :app:assembleDebug
 
 The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 
-GitHub Actions workflow: `.github/workflows/build-apk.yml` on every push. It installs JDK 17, Android SDK 35, Gradle 8.9, runs `:app:assembleDebug`, and uploads `ProRemote-debug-apk` as an artifact.
+GitHub Actions workflow: `.github/workflows/build-apk.yml` on every push. It installs JDK 17, Android SDK 35, Gradle 8.9, runs `:app:assembleDebug`, uploads `ProRemote-debug-apk` as an artifact, and refreshes the rolling [`latest-dev`](https://github.com/namviat/ProRemote/releases/tag/latest-dev) prerelease with `ProRemote-latest.apk` attached for one-tap download.
+
+### Instant browser preview
+
+Open [`preview.html`](preview.html) directly in a desktop browser. It is a self-contained tactile UI sandbox with the same palette, rubber button treatment, Use/Studio toggle, draggable snap-to-grid canvas, shape spawning, color editing and synthesized click acoustics. No server, APK build or external assets are needed.
 
 ## IR hardware notes
 
