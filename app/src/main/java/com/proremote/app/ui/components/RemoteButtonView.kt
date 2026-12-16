@@ -113,6 +113,7 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
         val shortest = min(maxWidth.value, maxHeight.value)
         val iconSize = (shortest * 0.34f).dp.coerceIn(16.dp, 38.dp)
         val wide = button.shape == ButtonShape.WideBar
+        val showLabel = maxHeight > 52.dp
 
         if (button.icon == "text") {
             Text(
@@ -151,7 +152,7 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
                     tint = ink,
                     modifier = Modifier.size(iconSize)
                 )
-                if (maxHeight > 52.dp) {
+                if (showLabel) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = button.label,

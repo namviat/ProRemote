@@ -36,11 +36,11 @@ class TactileFeedback(context: Context) {
         .build()
 
     private val downSound: Int = soundPool.load(
-        ClickSynth.ensure(appContext, "prorome_click_down_v2.wav", 9, 1_900.0, 0.32, 17),
+        ClickSynth.ensure(appContext, "proremote_click_down_v2.wav", 9, 1_900.0, 0.32, 17).absolutePath,
         1
     )
     private val upSound: Int = soundPool.load(
-        ClickSynth.ensure(appContext, "prorome_click_up_v2.wav", 15, 2_850.0, 0.22, 29),
+        ClickSynth.ensure(appContext, "proremote_click_up_v2.wav", 15, 2_850.0, 0.22, 29).absolutePath,
         1
     )
 

@@ -140,27 +140,29 @@ class RemoteViewModel(
             }
             val column = index % 4
             val row = index / 4
-            RemoteButton(
-                id = id,
-                label = shape.name.uppercase().replace("_", " "),
-                icon = when (shape) {
-                    ButtonShape.DPad -> "dpad"
-                    ButtonShape.VerticalRocker -> "volume"
-                    ButtonShape.HorizontalPill -> "source"
-                    ButtonShape.WideBar -> "menu"
-                    else -> "power"
-                },
-                shape = shape,
-                x = 20f + column * 78f,
-                y = 20f + row * 96f,
-                width = size.first,
-                height = size.second,
-                color = when (index % 3) {
-                    0 -> 0xFF252522.toInt()
-                    1 -> 0xFFF5F1E8.toInt()
-                    else -> 0xFFF2B441.toInt()
-                },
-                textColor = if (index % 3 == 1) 0xFF1C1B18.toInt() else 0xFFF5F1E8.toInt()
+            profile.copy(
+                buttons = profile.buttons + RemoteButton(
+                    id = id,
+                    label = shape.name.uppercase().replace("_", " "),
+                    icon = when (shape) {
+                        ButtonShape.DPad -> "dpad"
+                        ButtonShape.VerticalRocker -> "volume"
+                        ButtonShape.HorizontalPill -> "source"
+                        ButtonShape.WideBar -> "menu"
+                        else -> "power"
+                    },
+                    shape = shape,
+                    x = 20f + column * 78f,
+                    y = 20f + row * 96f,
+                    width = size.first,
+                    height = size.second,
+                    color = when (index % 3) {
+                        0 -> 0xFF252522.toInt()
+                        1 -> 0xFFF5F1E8.toInt()
+                        else -> 0xFFF2B441.toInt()
+                    },
+                    textColor = if (index % 3 == 1) 0xFF1C1B18.toInt() else 0xFFF5F1E8.toInt()
+                )
             )
         }
         _ui.update { it.copy(selectedButtonId = id, editingButtonId = id) }

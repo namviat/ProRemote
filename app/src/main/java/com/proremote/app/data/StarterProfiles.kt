@@ -20,8 +20,10 @@ object StarterProfiles {
         return result.signal.copy(label = label)
     }
 
-    private fun preset(brand: String, action: String): IrSignal? =
-        PresetLibrary.preset(brand, action).toSignal()
+    private fun preset(brand: String, action: String): IrSignal =
+        checkNotNull(PresetLibrary.preset(brand, action).toSignal()) {
+            "Starter preset failed: $brand $action"
+        }
 
     val starterProfile: RemoteProfile = RemoteProfile(
         id = "starter-lounge",
