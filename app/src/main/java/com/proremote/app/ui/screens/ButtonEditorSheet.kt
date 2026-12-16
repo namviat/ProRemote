@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.proremote.app.data.ButtonShape
 import com.proremote.app.data.DPadDirection
 import com.proremote.app.data.IrSignal
@@ -1194,7 +1195,7 @@ private fun parseColor(value: String): Int? {
 
 private fun hslOf(color: Int): List<Float> {
     val hsl = FloatArray(3)
-    android.graphics.Color.colorToHSL(color, hsl)
+    ColorUtils.colorToHSL(color, hsl)
     return listOf(hsl[0], hsl[1] * 100f, hsl[2] * 100f)
 }
 

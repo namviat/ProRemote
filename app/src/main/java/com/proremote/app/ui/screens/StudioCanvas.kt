@@ -55,6 +55,7 @@ import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.ChassisStyle
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Ink
+import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
 import kotlin.math.abs
@@ -604,7 +605,7 @@ private fun BoxScope.RotationHandle(
     Box(
         modifier = modifier
             .size(26.dp)
-            .background(CircleShape)
+            .background(PaperLight, CircleShape)
             .border(1.5.dp, SignalOrange, CircleShape)
             .pointerInput(buttonWidthPx, buttonHeightPx) {
                 detectDragGestures(
