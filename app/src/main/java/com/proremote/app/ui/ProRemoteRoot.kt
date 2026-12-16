@@ -242,7 +242,7 @@ private fun ProTopBar(
             ModeSwitch(editMode = editMode, onMode = onMode)
             Spacer(Modifier.width(8.dp))
             TopIconKey(
-                icon = if (muted) "close" else "audio",
+                icon = if (muted) "mute" else "audio",
                 active = muted,
                 contentDescription = if (muted) "Unmute clicks" else "Mute clicks",
                 muted = muted,
@@ -442,7 +442,9 @@ private fun ToolbarKey(
         onClick = onClick
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

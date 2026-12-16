@@ -171,10 +171,10 @@ fun ProfilesSheet(
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(if (active) Ink else Paper)
+                        .background(Paper)
                         .border(
-                            1.dp,
-                            if (active) Ink else Hairline,
+                            if (active) 2.dp else 1.dp,
+                            if (active) SignalOrange else Hairline,
                             RoundedCornerShape(22.dp)
                         )
                         .padding(14.dp)
@@ -212,17 +212,13 @@ fun ProfilesSheet(
                                 Text(
                                     text = profile.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = if (active) Cream else Ink
+                                    color = Ink
                                 )
                             }
                             Text(
                                 text = "${profile.buttons.size} buttons · ${if (active) "ACTIVE" else "STANDBY"}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (active) {
-                                    Cream.copy(alpha = 0.55f)
-                                } else {
-                                    Ink.copy(alpha = 0.45f)
-                                }
+                                color = Ink.copy(alpha = 0.45f)
                             )
                         }
                         if (active) {

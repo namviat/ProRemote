@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class UiMessage(val id: Long, val text: String)
 
@@ -68,7 +69,7 @@ class RemoteViewModel(
     init {
         viewModelScope.launch {
             while (isActive) {
-                _hardwareStatus.value = hardware.detect()
+                _hardwareStatus.value = withContext(Dispatchers.IO) { hardware.detect() }
                 delay(2_500)
             }
         }
@@ -313,7 +314,8 @@ class RemoteViewModel(
     private fun fireSignal(signal: IrSignal, announceSuccess: Boolean) {
         viewModelScope.launch {
             val preference = store.value.settings.outputPreference
-            when (val outcome = hardware.transmit(signal, preference)) {
+            val outcome = withContext(Dispatchers.IO) { hardware.transmit(signal, preference) }
+            when (outcome) {
                 is TransmitOutcome.Sent -> if (announceSuccess) {
                     notify("IR fired · ${outcome.route}")
                 }
@@ -328,7 +330,7 @@ class RemoteViewModel(
     suspend fun learnSignal(): LearnOutcome {
         _ui.update { it.copy(learning = true) }
         return try {
-            hardware.learn()
+            withContext(Dispatchers.IO) { hardware.learn() }
         } finally {
             _ui.update { it.copy(learning = false, learningDirection = null) }
         }
