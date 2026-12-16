@@ -6,6 +6,7 @@ local.properties
 *.iml
 .kotlin/
 .DS_Store
+preview.html
 captures/
 .externalNativeBuild/
 .cxx/
