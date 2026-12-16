@@ -155,8 +155,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onSave = { viewModel.updateButton(it) },
                     onDelete = { viewModel.deleteButton(it) },
                     onTestFire = { viewModel.testFire(it) },
-                    onLearn = { viewModel.learnSignal() },
-                    onNotify = { viewModel.notify(it) }
+                    onLearn = { viewModel.learnSignal() }
                 )
             }
         }

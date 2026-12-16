@@ -42,6 +42,6 @@ class ProfileRepository(context: Context) {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             json.decodeFromString(ProfileStore.serializer(), raw)
-        }.getOrNull()
+        }.getOrNull()?.takeIf { it.profiles.isNotEmpty() }
     }
 }

@@ -205,7 +205,20 @@ class UsbIrHardware(context: Context) {
             var hidInterface: UsbInterface? = null
             for (index in 0 until device.interfaceCount) {
                 val usbInterface = device.getInterface(index)
-                if (usbInterface.interfaceClass == UsbConstants.USB_CLASS_HID && hidInterface == null) {
+                val interfaceClass = usbInterface.interfaceClass
+                val plausibleIrInterface = interfaceClass == UsbConstants.USB_CLASS_HID ||
+                    interfaceClass == UsbConstants.USB_CLASS_COMM ||
+                    interfaceClass == UsbConstants.USB_CLASS_CDC_DATA ||
+                    interfaceClass == UsbConstants.USB_CLASS_VENDOR_SPEC ||
+                    interfaceClass == UsbConstants.USB_CLASS_APP_SPEC
+                if (!plausibleIrInterface) continue
+
+                val bootKeyboardOrMouse = interfaceClass == UsbConstants.USB_CLASS_HID &&
+                    usbInterface.interfaceSubclass == 1 &&
+                    usbInterface.interfaceProtocol in 1..2
+                if (bootKeyboardOrMouse) continue
+
+                if (interfaceClass == UsbConstants.USB_CLASS_HID && hidInterface == null) {
                     hidInterface = usbInterface
                 }
                 for (endpointIndex in 0 until usbInterface.endpointCount) {

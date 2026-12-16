@@ -95,8 +95,7 @@ fun ButtonEditorSheet(
     onSave: (RemoteButton) -> Unit,
     onDelete: (String) -> Unit,
     onTestFire: (IrSignal) -> Unit,
-    onLearn: suspend () -> LearnOutcome,
-    onNotify: (String) -> Unit
+    onLearn: suspend () -> LearnOutcome
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(button.id) { mutableStateOf(button) }
