@@ -27,12 +27,12 @@ class ProfileRepository(context: Context) {
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { preferences ->
-            decode(preferences[storeKey]) ?: StarterProfiles.store
+            decode(preferences[storeKey]) ?: ProfileStore()
         }
 
     suspend fun mutate(transform: (ProfileStore) -> ProfileStore) {
         appContext.proRemoteDataStore.edit { preferences ->
-            val current = decode(preferences[storeKey]) ?: StarterProfiles.store
+            val current = decode(preferences[storeKey]) ?: ProfileStore()
             val next = transform(current)
             preferences[storeKey] = json.encodeToString(ProfileStore.serializer(), next)
         }
@@ -42,6 +42,6 @@ class ProfileRepository(context: Context) {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             json.decodeFromString(ProfileStore.serializer(), raw)
-        }.getOrNull()?.takeIf { it.profiles.isNotEmpty() }
+        }.getOrNull()
     }
 }

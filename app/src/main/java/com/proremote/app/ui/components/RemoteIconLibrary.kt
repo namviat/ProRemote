@@ -1,6 +1,7 @@
 package com.proremote.app.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -11,7 +12,10 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Headphones
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
@@ -44,61 +50,101 @@ import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.ui.graphics.vector.ImageVector
 
-data class RemoteIcon(
+data class RemoteSymbol(
     val key: String,
     val label: String,
-    val vector: ImageVector
+    val category: String,
+    val vector: ImageVector? = null,
+    val glyph: String? = null
 )
 
-val RemoteIconLibrary: List<RemoteIcon> = listOf(
-    RemoteIcon("power", "POWER", Icons.Rounded.PowerSettingsNew),
-    RemoteIcon("input", "INPUT", Icons.Rounded.Input),
-    RemoteIcon("volume", "VOLUME", Icons.Rounded.VolumeUp),
-    RemoteIcon("vol_up", "VOL +", Icons.Rounded.VolumeUp),
-    RemoteIcon("vol_down", "VOL −", Icons.Rounded.VolumeDown),
-    RemoteIcon("mute", "MUTE", Icons.Rounded.VolumeOff),
-    RemoteIcon("home", "HOME", Icons.Rounded.Home),
-    RemoteIcon("back", "BACK", Icons.Rounded.ArrowBack),
-    RemoteIcon("menu", "MENU", Icons.Rounded.Menu),
-    RemoteIcon("settings", "SETUP", Icons.Rounded.Settings),
-    RemoteIcon("play", "PLAY", Icons.Rounded.PlayArrow),
-    RemoteIcon("pause", "PAUSE", Icons.Rounded.Pause),
-    RemoteIcon("next", "NEXT", Icons.Rounded.SkipNext),
-    RemoteIcon("previous", "PREV", Icons.Rounded.SkipPrevious),
-    RemoteIcon("tv", "TV", Icons.Rounded.Tv),
-    RemoteIcon("channels", "CHANNELS", Icons.Rounded.Tv),
-    RemoteIcon("guide", "GUIDE", Icons.Rounded.Menu),
-    RemoteIcon("source", "SOURCE", Icons.Rounded.Input),
-    RemoteIcon("up", "UP", Icons.Rounded.KeyboardArrowUp),
-    RemoteIcon("down", "DOWN", Icons.Rounded.KeyboardArrowDown),
-    RemoteIcon("left", "LEFT", Icons.Rounded.KeyboardArrowLeft),
-    RemoteIcon("right", "RIGHT", Icons.Rounded.KeyboardArrowRight),
-    RemoteIcon("ok", "OK", Icons.Rounded.RadioButtonChecked),
-    RemoteIcon("dpad", "D-PAD", Icons.Rounded.GridOn),
-    RemoteIcon("movie", "MOVIE", Icons.Rounded.Movie),
-    RemoteIcon("music", "MUSIC", Icons.Rounded.MusicNote),
-    RemoteIcon("captions", "CAPTIONS", Icons.Rounded.Subtitles),
-    RemoteIcon("aspect", "ASPECT", Icons.Rounded.AspectRatio),
-    RemoteIcon("exit", "EXIT", Icons.Rounded.ExitToApp),
-    RemoteIcon("refresh", "REFRESH", Icons.Rounded.Refresh),
-    RemoteIcon("bolt", "QUICK", Icons.Rounded.Bolt),
-    RemoteIcon("favorite", "FAVORITE", Icons.Rounded.Favorite),
-    RemoteIcon("star", "STAR", Icons.Rounded.Star),
-    RemoteIcon("audio", "AUDIO", Icons.Rounded.GraphicEq),
-    RemoteIcon("headphones", "HEADPHONES", Icons.Rounded.Headphones),
-    RemoteIcon("usb", "USB", Icons.Rounded.Usb),
-    RemoteIcon("grid", "GRID", Icons.Rounded.GridOn),
-    RemoteIcon("palette", "COLOR", Icons.Rounded.Palette),
-    RemoteIcon("drag", "DRAG", Icons.Rounded.DragIndicator),
-    RemoteIcon("more", "MORE", Icons.Rounded.MoreVert),
-    RemoteIcon("dropdown", "DOWN", Icons.Rounded.ArrowDropDown),
-    RemoteIcon("check", "CHECK", Icons.Rounded.Check),
-    RemoteIcon("close", "CLOSE", Icons.Rounded.Close),
-    RemoteIcon("delete", "DELETE", Icons.Rounded.Delete),
-    RemoteIcon("edit", "EDIT", Icons.Rounded.Edit),
-    RemoteIcon("info", "INFO", Icons.Rounded.Info)
-)
+object SymbolCategory {
+    const val POWER = "POWER"
+    const val NAVIGATION = "NAVIGATION"
+    const val MEDIA = "MEDIA"
+    const val SYSTEM = "SYSTEM"
+    const val NUMBERS = "NUMBERS"
 
-fun remoteIcon(key: String): ImageVector {
-    return RemoteIconLibrary.firstOrNull { it.key == key }?.vector ?: Icons.Rounded.RadioButtonChecked
+    val all = listOf(POWER, NAVIGATION, MEDIA, SYSTEM, NUMBERS)
 }
+
+val RemoteIconLibrary: List<RemoteSymbol> = buildList {
+    add(RemoteSymbol("power", "POWER", SymbolCategory.POWER, Icons.Rounded.PowerSettingsNew))
+    add(RemoteSymbol("input", "SOURCE / INPUT", SymbolCategory.POWER, Icons.Rounded.Input))
+    add(RemoteSymbol("mute", "MUTE", SymbolCategory.POWER, Icons.Rounded.VolumeOff))
+    add(RemoteSymbol("vol_up", "VOLUME +", SymbolCategory.POWER, Icons.Rounded.VolumeUp))
+    add(RemoteSymbol("vol_down", "VOLUME −", SymbolCategory.POWER, Icons.Rounded.VolumeDown))
+    add(RemoteSymbol("volume", "VOLUME", SymbolCategory.POWER, Icons.Rounded.VolumeUp))
+    add(RemoteSymbol("ch_up", "CHANNEL ^", SymbolCategory.POWER, Icons.Rounded.KeyboardArrowUp))
+    add(RemoteSymbol("ch_down", "CHANNEL v", SymbolCategory.POWER, Icons.Rounded.KeyboardArrowDown))
+
+    add(RemoteSymbol("up", "UP", SymbolCategory.NAVIGATION, Icons.Rounded.KeyboardArrowUp))
+    add(RemoteSymbol("down", "DOWN", SymbolCategory.NAVIGATION, Icons.Rounded.KeyboardArrowDown))
+    add(RemoteSymbol("left", "LEFT", SymbolCategory.NAVIGATION, Icons.Rounded.KeyboardArrowLeft))
+    add(RemoteSymbol("right", "RIGHT", SymbolCategory.NAVIGATION, Icons.Rounded.KeyboardArrowRight))
+    add(RemoteSymbol("ok", "OK / ENTER", SymbolCategory.NAVIGATION, Icons.Rounded.RadioButtonChecked))
+    add(RemoteSymbol("back", "BACK / RETURN", SymbolCategory.NAVIGATION, Icons.Rounded.ArrowBack))
+    add(RemoteSymbol("home", "HOME", SymbolCategory.NAVIGATION, Icons.Rounded.Home))
+    add(RemoteSymbol("menu", "MENU", SymbolCategory.NAVIGATION, Icons.Rounded.Menu))
+    add(RemoteSymbol("dpad", "D-PAD", SymbolCategory.NAVIGATION, Icons.Rounded.GridOn))
+
+    add(RemoteSymbol("play", "PLAY", SymbolCategory.MEDIA, Icons.Rounded.PlayArrow))
+    add(RemoteSymbol("pause", "PAUSE", SymbolCategory.MEDIA, Icons.Rounded.Pause))
+    add(RemoteSymbol("stop", "STOP", SymbolCategory.MEDIA, Icons.Rounded.Stop))
+    add(RemoteSymbol("rewind", "REWIND", SymbolCategory.MEDIA, Icons.Rounded.FastRewind))
+    add(RemoteSymbol("fast_forward", "FAST FORWARD", SymbolCategory.MEDIA, Icons.Rounded.FastForward))
+    add(RemoteSymbol("record", "RECORD", SymbolCategory.MEDIA, Icons.Rounded.FiberManualRecord))
+    add(RemoteSymbol("previous", "PREVIOUS", SymbolCategory.MEDIA, Icons.Rounded.SkipPrevious))
+    add(RemoteSymbol("next", "NEXT", SymbolCategory.MEDIA, Icons.Rounded.SkipNext))
+
+    add(RemoteSymbol("settings", "SETTINGS / GEAR", SymbolCategory.SYSTEM, Icons.Rounded.Settings))
+    add(RemoteSymbol("guide", "GUIDE / EPG", SymbolCategory.SYSTEM, Icons.Rounded.Tv))
+    add(RemoteSymbol("info", "INFO (i)", SymbolCategory.SYSTEM, Icons.Rounded.Info))
+    add(RemoteSymbol("captions", "SUBTITLES / CC", SymbolCategory.SYSTEM, Icons.Rounded.Subtitles))
+    add(RemoteSymbol("mic", "VOICE MIC", SymbolCategory.SYSTEM, Icons.Rounded.Mic))
+    add(RemoteSymbol("aspect", "ASPECT RATIO", SymbolCategory.SYSTEM, Icons.Rounded.AspectRatio))
+    add(RemoteSymbol("tv", "TV", SymbolCategory.SYSTEM, Icons.Rounded.Tv))
+    add(RemoteSymbol("source", "SOURCE", SymbolCategory.SYSTEM, Icons.Rounded.Input))
+    add(RemoteSymbol("audio", "AUDIO", SymbolCategory.SYSTEM, Icons.Rounded.GraphicEq))
+    add(RemoteSymbol("headphones", "HEADPHONES", SymbolCategory.SYSTEM, Icons.Rounded.Headphones))
+    add(RemoteSymbol("usb", "USB", SymbolCategory.SYSTEM, Icons.Rounded.Usb))
+    add(RemoteSymbol("movie", "MOVIE", SymbolCategory.SYSTEM, Icons.Rounded.Movie))
+    add(RemoteSymbol("music", "MUSIC", SymbolCategory.SYSTEM, Icons.Rounded.MusicNote))
+    add(RemoteSymbol("favorite", "FAVORITE", SymbolCategory.SYSTEM, Icons.Rounded.Favorite))
+    add(RemoteSymbol("star", "STAR", SymbolCategory.SYSTEM, Icons.Rounded.Star))
+    add(RemoteSymbol("bolt", "QUICK ACTION", SymbolCategory.SYSTEM, Icons.Rounded.Bolt))
+    add(RemoteSymbol("refresh", "REFRESH", SymbolCategory.SYSTEM, Icons.Rounded.Refresh))
+    add(RemoteSymbol("exit", "EXIT", SymbolCategory.SYSTEM, Icons.Rounded.ExitToApp))
+
+    for (digit in 0..9) {
+        add(
+            RemoteSymbol(
+                key = "digit_$digit",
+                label = "DIGIT $digit",
+                category = SymbolCategory.NUMBERS,
+                glyph = digit.toString()
+            )
+        )
+    }
+}
+
+val UtilityIcons: List<RemoteSymbol> = listOf(
+    RemoteSymbol("plus", "ADD", "UTILITY", Icons.Rounded.Add),
+    RemoteSymbol("grid", "GRID", "UTILITY", Icons.Rounded.GridOn),
+    RemoteSymbol("palette", "COLOR", "UTILITY", Icons.Rounded.Palette),
+    RemoteSymbol("drag", "DRAG", "UTILITY", Icons.Rounded.DragIndicator),
+    RemoteSymbol("more", "MORE", "UTILITY", Icons.Rounded.MoreVert),
+    RemoteSymbol("dropdown", "DOWN", "UTILITY", Icons.Rounded.ArrowDropDown),
+    RemoteSymbol("check", "CHECK", "UTILITY", Icons.Rounded.Check),
+    RemoteSymbol("close", "CLOSE", "UTILITY", Icons.Rounded.Close),
+    RemoteSymbol("delete", "DELETE", "UTILITY", Icons.Rounded.Delete),
+    RemoteSymbol("edit", "EDIT", "UTILITY", Icons.Rounded.Edit)
+)
+
+fun remoteSymbol(key: String): RemoteSymbol? =
+    RemoteIconLibrary.firstOrNull { it.key == key } ?: UtilityIcons.firstOrNull { it.key == key }
+
+fun remoteIcon(key: String): ImageVector =
+    remoteSymbol(key)?.vector ?: Icons.Rounded.RadioButtonChecked
+
+fun remoteGlyph(key: String): String? = remoteSymbol(key)?.glyph

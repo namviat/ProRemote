@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
-import com.proremote.app.data.OutputPreference
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.ProvideTactileFeedback
 import com.proremote.app.ui.components.TactileSurface
@@ -51,6 +50,7 @@ import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.screens.ButtonEditorSheet
 import com.proremote.app.ui.screens.HardwareSheet
 import com.proremote.app.ui.screens.ProfilesSheet
+import com.proremote.app.ui.screens.RemoteSwitcherOverlay
 import com.proremote.app.ui.screens.StudioCanvas
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
@@ -60,6 +60,7 @@ import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
+import com.proremote.app.ui.theme.style
 
 @Composable
 fun ProRemoteRoot(viewModel: RemoteViewModel) {
@@ -106,10 +107,13 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     settings = settings,
                     editMode = ui.editMode,
                     selectedButtonId = ui.selectedButtonId,
+                    onCreateRemote = { viewModel.createRemote() },
+                    onOpenSwitcher = { viewModel.showSwitcher(true) },
                     onSelect = { viewModel.selectButton(it) },
                     onOpenEditor = { viewModel.openButtonEditor(it) },
                     onMove = { id, x, y -> viewModel.moveButton(id, x, y) },
                     onResize = { id, width, height -> viewModel.resizeButton(id, width, height) },
+                    onRotate = { id, rotation -> viewModel.rotateButton(id, rotation) },
                     onFire = { button, direction -> viewModel.fire(button, direction) },
                     modifier = Modifier
                         .weight(1f)
@@ -128,8 +132,18 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                         selected = ui.selectedButtonId != null,
                         onAddShape = { viewModel.addButton(it) },
                         onToggleSnap = { viewModel.toggleSnap() },
+                        onToggleGuides = { viewModel.toggleSmartGuides() },
                         onEditSelected = {
                             ui.selectedButtonId?.let { viewModel.openButtonEditor(it) }
+                        },
+                        onDuplicateSelected = {
+                            ui.selectedButtonId?.let { viewModel.duplicateButton(it) }
+                        },
+                        onLayerSelected = { front ->
+                            ui.selectedButtonId?.let { viewModel.layerButton(it, front) }
+                        },
+                        onDeleteSelected = {
+                            ui.selectedButtonId?.let { viewModel.deleteButton(it) }
                         }
                     )
                 }
@@ -154,6 +168,8 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onDismiss = { viewModel.closeButtonEditor() },
                     onSave = { viewModel.updateButton(it) },
                     onDelete = { viewModel.deleteButton(it) },
+                    onDuplicate = { viewModel.duplicateButton(it) },
+                    onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
                     onTestFire = { viewModel.testFire(it) },
                     onLearn = { viewModel.learnSignal() }
                 )
@@ -187,8 +203,23 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                 onDuplicate = { viewModel.duplicateProfile(it) },
                 onDelete = { viewModel.deleteProfile(it) },
                 onToggleSnap = { viewModel.toggleSnap() },
+                onToggleGuides = { viewModel.toggleSmartGuides() },
                 onGridSize = { viewModel.setGridSize(it) },
+                onChassis = { finish ->
+                    activeProfile?.id?.let { viewModel.setChassis(it, finish) }
+                },
                 onDismiss = { viewModel.showProfiles(false) }
+            )
+        }
+
+        if (ui.showSwitcher) {
+            RemoteSwitcherOverlay(
+                profiles = store.profiles,
+                activeProfileId = activeProfile?.id.orEmpty(),
+                settings = settings,
+                onSelectProfile = { viewModel.selectProfile(it) },
+                onCreateRemote = { viewModel.createRemote() },
+                onDismiss = { viewModel.showSwitcher(false) }
             )
         }
     }
@@ -205,6 +236,7 @@ private fun ProTopBar(
     onProfiles: () -> Unit,
     onHardware: () -> Unit
 ) {
+    val chassisStyle = activeProfile?.chassis?.style()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -233,7 +265,7 @@ private fun ProTopBar(
                     maxLines = 1
                 )
                 Text(
-                    text = "IR STUDIO",
+                    text = "HARDWARE STUDIO",
                     style = MaterialTheme.typography.labelSmall,
                     color = Ink.copy(alpha = 0.45f)
                 )
@@ -265,20 +297,21 @@ private fun ProTopBar(
             ) {
                 Box(
                     Modifier
-                        .size(8.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
-                        .background(SignalOrange)
+                        .background(chassisStyle?.shell ?: SignalOrange)
+                        .border(1.dp, Ink.copy(alpha = 0.35f), CircleShape)
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = activeProfile?.name ?: "NO PROFILE",
+                    text = activeProfile?.name ?: "NO REMOTE",
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "${activeProfile?.buttons?.size ?: 0} KEYS",
+                    text = activeProfile?.let { "${it.buttons.size} KEYS" } ?: "WALL EMPTY",
                     style = MaterialTheme.typography.labelSmall,
                     color = Ink.copy(alpha = 0.45f)
                 )
@@ -367,7 +400,11 @@ private fun StudioToolbar(
     selected: Boolean,
     onAddShape: (ButtonShape) -> Unit,
     onToggleSnap: () -> Unit,
-    onEditSelected: () -> Unit
+    onToggleGuides: () -> Unit,
+    onEditSelected: () -> Unit,
+    onDuplicateSelected: () -> Unit,
+    onLayerSelected: (Boolean) -> Unit,
+    onDeleteSelected: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -408,15 +445,55 @@ private fun StudioToolbar(
             hapticsEnabled = settings.hapticsEnabled,
             onClick = onToggleSnap
         )
+        ToolbarKey(
+            label = if (settings.smartGuides) "GUIDES ON" else "GUIDES OFF",
+            icon = "drag",
+            selected = settings.smartGuides,
+            muted = settings.muted,
+            hapticsEnabled = settings.hapticsEnabled,
+            onClick = onToggleGuides
+        )
 
         if (selected) {
             ToolbarKey(
-                label = "EDIT KEY",
+                label = "EDIT",
                 icon = "edit",
                 selected = true,
                 muted = settings.muted,
                 hapticsEnabled = settings.hapticsEnabled,
                 onClick = onEditSelected
+            )
+            ToolbarKey(
+                label = "DUP",
+                icon = "check",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = onDuplicateSelected
+            )
+            ToolbarKey(
+                label = "FRONT",
+                icon = "up",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = { onLayerSelected(true) }
+            )
+            ToolbarKey(
+                label = "BACK",
+                icon = "down",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = { onLayerSelected(false) }
+            )
+            ToolbarKey(
+                label = "DELETE",
+                icon = "delete",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = onDeleteSelected
             )
         }
     }
@@ -466,25 +543,31 @@ private fun ToolbarKey(
 private fun shapeToolbarLabel(shape: ButtonShape): String = when (shape) {
     ButtonShape.Circle -> "CIRCLE"
     ButtonShape.Squircle -> "SQUIRCLE"
-    ButtonShape.VerticalRocker -> "ROCKER"
-    ButtonShape.HorizontalPill -> "PILL"
+    ButtonShape.CapsulePill -> "CAPSULE"
+    ButtonShape.RoundedRectangle -> "ROUNDED"
     ButtonShape.WideBar -> "WIDE"
-    ButtonShape.DPad -> "D-PAD"
+    ButtonShape.DPad -> "SOLID D"
+    ButtonShape.RingDPad -> "RING D"
+    ButtonShape.CrossDPad -> "CROSS D"
+    ButtonShape.VerticalRocker -> "V ROCKER"
+    ButtonShape.HorizontalPill -> "H ROCKER"
+    ButtonShape.SculptedPlus -> "PLUS"
+    ButtonShape.Chevron -> "CHEVRON"
+    ButtonShape.ArcSegment -> "ARC"
 }
 
 private fun shapeToolbarIcon(shape: ButtonShape): String = when (shape) {
     ButtonShape.Circle -> "ok"
     ButtonShape.Squircle -> "home"
-    ButtonShape.VerticalRocker -> "volume"
-    ButtonShape.HorizontalPill -> "source"
+    ButtonShape.CapsulePill -> "source"
+    ButtonShape.RoundedRectangle -> "menu"
     ButtonShape.WideBar -> "menu"
     ButtonShape.DPad -> "dpad"
-}
-
-@Suppress("unused")
-private fun outputPreferenceLabel(preference: OutputPreference): String = when (preference) {
-    OutputPreference.Auto -> "AUTO"
-    OutputPreference.BuiltIn -> "BUILT-IN"
-    OutputPreference.Usb -> "USB-C"
-    OutputPreference.AudioJack -> "3.5 MM"
+    ButtonShape.RingDPad -> "dpad"
+    ButtonShape.CrossDPad -> "dpad"
+    ButtonShape.VerticalRocker -> "volume"
+    ButtonShape.HorizontalPill -> "left"
+    ButtonShape.SculptedPlus -> "plus"
+    ButtonShape.Chevron -> "up"
+    ButtonShape.ArcSegment -> "up"
 }

@@ -6,29 +6,70 @@ import kotlinx.serialization.Serializable
 enum class ButtonShape {
     Circle,
     Squircle,
+    CapsulePill,
+    RoundedRectangle,
+    WideBar,
+    DPad,
     VerticalRocker,
     HorizontalPill,
-    WideBar,
-    DPad
+    SculptedPlus,
+    Chevron,
+    ArcSegment,
+    RingDPad,
+    CrossDPad
 }
 
 val ButtonShape.defaultWidth: Float
     get() = when (this) {
         ButtonShape.Circle, ButtonShape.Squircle -> 84f
+        ButtonShape.CapsulePill -> 150f
+        ButtonShape.RoundedRectangle -> 112f
+        ButtonShape.WideBar -> 160f
         ButtonShape.VerticalRocker -> 66f
         ButtonShape.HorizontalPill -> 180f
-        ButtonShape.WideBar -> 160f
-        ButtonShape.DPad -> 146f
+        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad -> 146f
+        ButtonShape.SculptedPlus -> 132f
+        ButtonShape.Chevron -> 74f
+        ButtonShape.ArcSegment -> 102f
     }
 
 val ButtonShape.defaultHeight: Float
     get() = when (this) {
         ButtonShape.Circle, ButtonShape.Squircle -> 84f
+        ButtonShape.CapsulePill -> 54f
+        ButtonShape.RoundedRectangle -> 76f
+        ButtonShape.WideBar -> 58f
         ButtonShape.VerticalRocker -> 176f
         ButtonShape.HorizontalPill -> 54f
-        ButtonShape.WideBar -> 58f
-        ButtonShape.DPad -> 146f
+        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad -> 146f
+        ButtonShape.SculptedPlus -> 132f
+        ButtonShape.Chevron -> 54f
+        ButtonShape.ArcSegment -> 102f
     }
+
+val ButtonShape.isDirectional: Boolean
+    get() = this in setOf(
+        ButtonShape.DPad,
+        ButtonShape.RingDPad,
+        ButtonShape.CrossDPad,
+        ButtonShape.VerticalRocker,
+        ButtonShape.HorizontalPill
+    )
+
+fun ButtonShape.directionKeys(): List<String> = when (this) {
+    ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad -> DPadDirection.all
+    ButtonShape.VerticalRocker -> listOf(DPadDirection.Up, DPadDirection.Down)
+    ButtonShape.HorizontalPill -> listOf(DPadDirection.Left, DPadDirection.Right)
+    else -> listOf(DPadDirection.Ok)
+}
+
+@Serializable
+enum class ChassisFinish {
+    MatteCream,
+    AnodizedSilver,
+    SoftTouchBlack,
+    BrushedGunmetal
+}
 
 @Serializable
 enum class SignalSource {
@@ -68,14 +109,27 @@ data class IrSignal(
 data class RemoteButton(
     val id: String,
     val label: String = "BUTTON",
+    val secondaryLabel: String = "",
     val icon: String = "power",
     val shape: ButtonShape = ButtonShape.Squircle,
     val x: Float = 24f,
     val y: Float = 24f,
     val width: Float = 88f,
     val height: Float = 88f,
+    val rotation: Float = 0f,
     val color: Int = 0xFF252522.toInt(),
     val textColor: Int = 0xFFF5F1E8.toInt(),
+    val glossy: Boolean = false,
+    val cornerRadii: List<Float> = emptyList(),
+    val cropInset: Float = 0f,
+    val bevelDepth: Float = 1f,
+    val elevation: Float = 1f,
+    val textSize: Float = 9f,
+    val textBold: Boolean = true,
+    val textMono: Boolean = true,
+    val textOffsetX: Float = 0f,
+    val textOffsetY: Float = 0f,
+    val textRotation: Float = 0f,
     val signal: IrSignal? = null,
     val dpadSignals: Map<String, IrSignal> = emptyMap()
 ) {
@@ -115,6 +169,7 @@ data class RemoteProfile(
     val id: String,
     val name: String,
     val buttons: List<RemoteButton> = emptyList(),
+    val chassis: ChassisFinish = ChassisFinish.MatteCream,
     val accentColor: Int = 0xFFF2B441.toInt(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
@@ -125,6 +180,7 @@ data class AppSettings(
     val muted: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val snapToGrid: Boolean = true,
+    val smartGuides: Boolean = true,
     val gridSizeDp: Float = 8f,
     val outputPreference: OutputPreference = OutputPreference.Auto
 )

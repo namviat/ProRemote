@@ -1,44 +1,71 @@
 package com.proremote.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.proremote.app.data.AppSettings
+import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.RemoteButtonView
-import com.proremote.app.ui.theme.GridDot
-import com.proremote.app.ui.theme.Paper
-import com.proremote.app.ui.theme.PaperDeep
+import com.proremote.app.ui.components.TactileSurface
+import com.proremote.app.ui.components.remoteIcon
+import com.proremote.app.ui.theme.ChassisStyle
+import com.proremote.app.ui.theme.Cream
+import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.SignalOrange
+import com.proremote.app.ui.theme.style
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+private data class AlignmentGuide(val vertical: Boolean, val positionDp: Float)
+
+private enum class ResizeMode { Width, Height, Proportional }
 
 @Composable
 fun StudioCanvas(
@@ -46,19 +73,26 @@ fun StudioCanvas(
     settings: AppSettings,
     editMode: Boolean,
     selectedButtonId: String?,
+    onCreateRemote: () -> Unit,
+    onOpenSwitcher: () -> Unit,
     onSelect: (String?) -> Unit,
     onOpenEditor: (String) -> Unit,
     onMove: (String, Float, Float) -> Unit,
     onResize: (String, Float, Float) -> Unit,
+    onRotate: (String, Float) -> Unit,
     onFire: (RemoteButton, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val chassis = profile?.chassis ?: ChassisFinish.MatteCream
+    val chassisStyle = chassis.style()
+    var guides by remember { mutableStateOf<List<AlignmentGuide>>(emptyList()) }
+
     BoxWithConstraints(
         modifier = modifier
             .clipToBounds()
             .background(
                 Brush.verticalGradient(
-                    listOf(Paper, PaperDeep.copy(alpha = 0.5f), Paper)
+                    listOf(chassisStyle.top, chassisStyle.bottom)
                 )
             )
     ) {
@@ -70,21 +104,49 @@ fun StudioCanvas(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawStudioGrid(grid, density.density)
+                .drawStudioGrid(grid, density.density, chassisStyle.gridDot)
                 .pointerInput(editMode) {
-                    if (editMode) {
-                        detectTapGestures { onSelect(null) }
-                    }
+                    detectTapGestures(
+                        onLongPress = {
+                            if (!editMode) onOpenSwitcher()
+                        },
+                        onTap = {
+                            if (editMode) onSelect(null)
+                        }
+                    )
                 }
         ) {
             val buttons = profile?.buttons.orEmpty()
-            if (buttons.isEmpty()) {
-                Text(
-                    text = if (editMode) "TAP + TO SPAWN A BUTTON" else "STUDIO IS EMPTY",
-                    color = Color(0xFF6F685C),
-                    modifier = Modifier.align(Alignment.Center),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge
+
+            if (profile == null) {
+                EmptyStart(
+                    chassisStyle = chassisStyle,
+                    settings = settings,
+                    editMode = editMode,
+                    onCreateRemote = onCreateRemote,
+                    modifier = Modifier.align(Alignment.Center)
                 )
+            } else if (buttons.isEmpty()) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (editMode) "BLANK HARDWARE CANVAS" else "EMPTY REMOTE",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = chassisStyle.ink.copy(alpha = 0.72f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (editMode) {
+                            "SPAWN A PRIMITIVE FROM THE TOOLBAR"
+                        } else {
+                            "LONG-PRESS THE GRID FOR THE REMOTE SWITCHER"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chassisStyle.mutedInk
+                    )
+                }
             }
 
             buttons.forEach { button ->
@@ -95,14 +157,109 @@ fun StudioCanvas(
                     selected = button.id == selectedButtonId,
                     canvasWidthDp = canvasWidthDp,
                     canvasHeightDp = canvasHeightDp,
+                    allButtons = buttons,
                     onSelect = { onSelect(button.id) },
                     onOpenEditor = { onOpenEditor(button.id) },
                     onMove = onMove,
                     onResize = onResize,
+                    onRotate = onRotate,
+                    onGuides = { guides = it },
                     onFire = onFire
                 )
             }
+
+            if (guides.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(12f)
+                ) {
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    guides.forEach { guide ->
+                        if (guide.vertical) {
+                            val x = guide.positionDp * density.density
+                            drawLine(
+                                color = SignalOrange.copy(alpha = 0.82f),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = 1.4f,
+                                pathEffect = dash
+                            )
+                        } else {
+                            val y = guide.positionDp * density.density
+                            drawLine(
+                                color = SignalOrange.copy(alpha = 0.82f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.4f,
+                                pathEffect = dash
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun EmptyStart(
+    chassisStyle: ChassisStyle,
+    settings: AppSettings,
+    editMode: Boolean,
+    onCreateRemote: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "NO REMOTES ON THE WALL",
+            style = MaterialTheme.typography.labelMedium,
+            color = chassisStyle.mutedInk
+        )
+        Spacer(Modifier.height(12.dp))
+        TactileSurface(
+            modifier = Modifier
+                .width(214.dp)
+                .height(62.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = SignalOrange,
+            muted = settings.muted,
+            hapticsEnabled = settings.hapticsEnabled,
+            pressedScale = 0.95f,
+            onClick = onCreateRemote
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = remoteIcon("plus"),
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "CREATE REMOTE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Ink
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = if (editMode) {
+                "OR OPEN A REMOTE FROM THE REMOTE WALL"
+            } else {
+                "LONG-PRESS THE GRID FOR THE WATCH-STYLE SWITCHER"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = chassisStyle.mutedInk
+        )
     }
 }
 
@@ -114,20 +271,32 @@ private fun CanvasButton(
     selected: Boolean,
     canvasWidthDp: Float,
     canvasHeightDp: Float,
+    allButtons: List<RemoteButton>,
     onSelect: () -> Unit,
     onOpenEditor: () -> Unit,
     onMove: (String, Float, Float) -> Unit,
     onResize: (String, Float, Float) -> Unit,
+    onRotate: (String, Float) -> Unit,
+    onGuides: (List<AlignmentGuide>) -> Unit,
     onFire: (RemoteButton, String) -> Unit
 ) {
     val density = LocalDensity.current
+    val densityValue = density.density
+    var rawDrag by remember(button.id) { mutableStateOf(Offset.Zero) }
     var dragOffset by remember(button.id) { mutableStateOf(Offset.Zero) }
+    var lastX by remember(button.id) { mutableStateOf(button.x) }
+    var lastY by remember(button.id) { mutableStateOf(button.y) }
+    var rawResize by remember(button.id) { mutableStateOf(Offset.Zero) }
     var resizeOffset by remember(button.id) { mutableStateOf(Offset.Zero) }
+    var liveRotation by remember(button.id) { mutableStateOf(button.rotation) }
+    var rotating by remember(button.id) { mutableStateOf(false) }
 
-    val baseX = with(density) { button.x.dp.toPx() }
-    val baseY = with(density) { button.y.dp.toPx() }
-    val baseWidth = with(density) { button.width.dp.toPx() }
-    val baseHeight = with(density) { button.height.dp.toPx() }
+    val baseWidthPx = with(density) { button.width.dp.toPx() }
+    val baseHeightPx = with(density) { button.height.dp.toPx() }
+    val displayWidthPx = (baseWidthPx + resizeOffset.x).coerceAtLeast(with(density) { 40.dp.toPx() })
+    val displayHeightPx = (baseHeightPx + resizeOffset.y).coerceAtLeast(with(density) { 40.dp.toPx() })
+    val displayRotation = if (rotating) liveRotation else button.rotation
+
     val grid = settings.gridSizeDp
 
     fun snap(value: Float): Float {
@@ -135,26 +304,95 @@ private fun CanvasButton(
         return (value / grid).roundToInt() * grid
     }
 
+    fun clampX(value: Float): Float = value.coerceIn(0f, (canvasWidthDp - button.width).coerceAtLeast(0f))
+    fun clampY(value: Float): Float = value.coerceIn(0f, (canvasHeightDp - button.height).coerceAtLeast(0f))
+
+    fun alignmentFor(
+        rawX: Float,
+        rawY: Float
+    ): Triple<Float, Float, List<AlignmentGuide>> {
+        var x = if (settings.snapToGrid) snap(rawX) else rawX
+        var y = if (settings.snapToGrid) snap(rawY) else rawY
+        val guideList = mutableListOf<AlignmentGuide>()
+
+        if (settings.smartGuides) {
+            val xEdges = listOf(x, x + button.width / 2f, x + button.width)
+            val yEdges = listOf(y, y + button.height / 2f, y + button.height)
+            val xTargets = buildList {
+                add(0f)
+                add(canvasWidthDp / 2f)
+                add(canvasWidthDp)
+                allButtons.filter { it.id != button.id }.forEach {
+                    add(it.x)
+                    add(it.x + it.width / 2f)
+                    add(it.x + it.width)
+                }
+            }
+            val yTargets = buildList {
+                add(0f)
+                add(canvasHeightDp / 2f)
+                add(canvasHeightDp)
+                allButtons.filter { it.id != button.id }.forEach {
+                    add(it.y)
+                    add(it.y + it.height / 2f)
+                    add(it.y + it.height)
+                }
+            }
+
+            val xMatch = closestMatch(xEdges, xTargets, 5f)
+            if (xMatch != null) {
+                x += xMatch.second - xMatch.first
+                guideList += AlignmentGuide(vertical = true, positionDp = xMatch.second)
+            }
+            val yMatch = closestMatch(yEdges, yTargets, 5f)
+            if (yMatch != null) {
+                y += yMatch.second - yMatch.first
+                guideList += AlignmentGuide(vertical = false, positionDp = yMatch.second)
+            }
+        }
+
+        return Triple(clampX(x), clampY(y), guideList)
+    }
+
     val dragModifier = if (editMode) {
-        Modifier.pointerInput(button.id, settings.snapToGrid, grid) {
+        Modifier.pointerInput(
+            button,
+            allButtons,
+            settings.snapToGrid,
+            settings.smartGuides,
+            grid
+        ) {
             detectDragGestures(
-                onDragStart = { onSelect() },
-                onDragCancel = { dragOffset = Offset.Zero },
-                onDragEnd = {
-                    val rawX = with(density) { (baseX + dragOffset.x).toDp().value }
-                    val rawY = with(density) { (baseY + dragOffset.y).toDp().value }
-                    val maxX = (canvasWidthDp - button.width).coerceAtLeast(0f)
-                    val maxY = (canvasHeightDp - button.height).coerceAtLeast(0f)
-                    onMove(
-                        button.id,
-                        snap(rawX).coerceIn(0f, maxX),
-                        snap(rawY).coerceIn(0f, maxY)
-                    )
+                onDragStart = {
+                    onSelect()
+                    rawDrag = Offset.Zero
+                    lastX = button.x
+                    lastY = button.y
+                },
+                onDragCancel = {
+                    rawDrag = Offset.Zero
                     dragOffset = Offset.Zero
+                    onGuides(emptyList())
+                },
+                onDragEnd = {
+                    onMove(button.id, lastX, lastY)
+                    rawDrag = Offset.Zero
+                    dragOffset = Offset.Zero
+                    onGuides(emptyList())
                 }
             ) { change, amount ->
                 change.consume()
-                dragOffset += amount
+                rawDrag += amount
+                val rawX = button.x + rawDrag.x / densityValue
+                val rawY = button.y + rawDrag.y / densityValue
+                val (x, y, alignmentGuides) = alignmentFor(rawX, rawY)
+                lastX = x
+                lastY = y
+                dragOffset = Offset(
+                    x = (x - button.x) * densityValue,
+                    y = (y - button.y) * densityValue
+                )
+                onGuides(alignmentGuides)
             }
         }
     } else {
@@ -171,13 +409,13 @@ private fun CanvasButton(
         modifier = Modifier
             .offset {
                 IntOffset(
-                    (baseX + dragOffset.x).roundToInt(),
-                    (baseY + dragOffset.y).roundToInt()
+                    (with(density) { button.x.dp.toPx() } + dragOffset.x).roundToInt(),
+                    (with(density) { button.y.dp.toPx() } + dragOffset.y).roundToInt()
                 )
             }
-            .width(with(density) { (baseWidth + resizeOffset.x).coerceAtLeast(40.dp.toPx()).toDp() })
-            .height(with(density) { (baseHeight + resizeOffset.y).coerceAtLeast(40.dp.toPx()).toDp() })
-            .zIndex(if (selected) 2f else 1f)
+            .width(with(density) { displayWidthPx.toDp() })
+            .height(with(density) { displayHeightPx.toDp() })
+            .zIndex(if (selected) 3f else 1f)
             .then(selectionModifier)
     ) {
         RemoteButtonView(
@@ -187,56 +425,267 @@ private fun CanvasButton(
             editMode = editMode,
             selected = selected,
             onFire = { direction -> onFire(button, direction) },
-            onSelect = { if (editMode) { onSelect(); onOpenEditor() } },
+            onSelect = {
+                if (editMode) {
+                    onSelect()
+                    onOpenEditor()
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .then(dragModifier)
+                .rotate(displayRotation)
         )
 
         if (editMode && selected) {
-            Box(
+            ResizeGrip(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = 9.dp),
+                width = 16.dp,
+                height = 34.dp,
+                onDrag = { amount ->
+                    rawResize += amount
+                    val widthPx = (baseWidthPx + rawResize.x).coerceIn(
+                        with(density) { 40.dp.toPx() },
+                        with(density) { (canvasWidthDp - button.x).coerceAtLeast(40f).dp.toPx() }
+                    )
+                    resizeOffset = Offset(widthPx - baseWidthPx, resizeOffset.y)
+                },
+                onEnd = {
+                    commitResize(
+                        button, baseWidthPx, baseHeightPx, resizeOffset, densityValue, grid,
+                        settings.snapToGrid, canvasWidthDp, canvasHeightDp, onResize
+                    )
+                    rawResize = Offset.Zero
+                    resizeOffset = Offset.Zero
+                }
+            )
+
+            ResizeGrip(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 9.dp),
+                width = 34.dp,
+                height = 16.dp,
+                onDrag = { amount ->
+                    rawResize += amount
+                    val heightPx = (baseHeightPx + rawResize.y).coerceIn(
+                        with(density) { 40.dp.toPx() },
+                        with(density) { (canvasHeightDp - button.y).coerceAtLeast(40f).dp.toPx() }
+                    )
+                    resizeOffset = Offset(resizeOffset.x, heightPx - baseHeightPx)
+                },
+                onEnd = {
+                    commitResize(
+                        button, baseWidthPx, baseHeightPx, resizeOffset, densityValue, grid,
+                        settings.snapToGrid, canvasWidthDp, canvasHeightDp, onResize
+                    )
+                    rawResize = Offset.Zero
+                    resizeOffset = Offset.Zero
+                }
+            )
+
+            ResizeGrip(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 7.dp, y = 7.dp)
-                    .size(26.dp)
-                    .background(SignalOrange, RoundedCornerShape(8.dp))
-                    .pointerInput(button.id, settings.snapToGrid, grid) {
-                        detectDragGestures(
-                            onDragCancel = { resizeOffset = Offset.Zero },
-                            onDragEnd = {
-                                val widthDp = with(density) { (baseWidth + resizeOffset.x).toDp().value }
-                                val heightDp = with(density) { (baseHeight + resizeOffset.y).toDp().value }
-                                val maxWidth = (canvasWidthDp - button.x).coerceAtLeast(40f)
-                                val maxHeight = (canvasHeightDp - button.y).coerceAtLeast(40f)
-                                onResize(
-                                    button.id,
-                                    snap(widthDp).coerceIn(40f, maxWidth),
-                                    snap(heightDp).coerceIn(40f, maxHeight)
-                                )
-                                resizeOffset = Offset.Zero
-                            }
-                        ) { change, amount ->
-                            change.consume()
-                            resizeOffset += amount
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "↘",
-                    color = Color(0xFF1C1B18),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge
-                )
+                    .offset(x = 10.dp, y = 10.dp),
+                width = 24.dp,
+                height = 24.dp,
+                round = false,
+                onDrag = { amount ->
+                    rawResize += amount
+                    val ratioW = (baseWidthPx + rawResize.x) / baseWidthPx
+                    val ratioH = (baseHeightPx + rawResize.y) / baseHeightPx
+                    val ratio = max(0.25f, max(ratioW, ratioH))
+                    val maxRatio = min(
+                        (canvasWidthDp - button.x) / button.width,
+                        (canvasHeightDp - button.y) / button.height
+                    ).coerceAtLeast(0.25f)
+                    val finalRatio = ratio.coerceAtMost(maxRatio)
+                    resizeOffset = Offset(
+                        baseWidthPx * (finalRatio - 1f),
+                        baseHeightPx * (finalRatio - 1f)
+                    )
+                },
+                onEnd = {
+                    commitResize(
+                        button, baseWidthPx, baseHeightPx, resizeOffset, densityValue, grid,
+                        settings.snapToGrid, canvasWidthDp, canvasHeightDp, onResize
+                    )
+                    rawResize = Offset.Zero
+                    resizeOffset = Offset.Zero
+                }
+            )
+
+            RotationHandle(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-32).dp),
+                buttonWidthPx = displayWidthPx,
+                buttonHeightPx = displayHeightPx,
+                rotation = displayRotation,
+                rotating = rotating
+            ) { changePosition, start, end ->
+                if (start) {
+                    rotating = true
+                    liveRotation = button.rotation
+                }
+                if (end) {
+                    rotating = false
+                    onRotate(button.id, liveRotation)
+                } else if (changePosition != null) {
+                    val center = Offset(displayWidthPx / 2f, displayHeightPx / 2f)
+                    val handleLeft = displayWidthPx / 2f - with(density) { 13.dp.toPx() }
+                    val handleTop = with(density) { (-32).dp.toPx() }
+                    val pointer = Offset(
+                        handleLeft + changePosition.x,
+                        handleTop + changePosition.y
+                    )
+                    val angle = Math.toDegrees(
+                        atan2(
+                            (pointer.y - center.y).toDouble(),
+                            (pointer.x - center.x).toDouble()
+                        )
+                    ).toFloat() + 90f
+                    liveRotation = snapAngle(angle)
+                }
             }
         }
     }
 }
 
-private fun Modifier.drawStudioGrid(gridDp: Float, density: Float): Modifier {
+@Composable
+private fun BoxScope.ResizeGrip(
+    modifier: Modifier,
+    width: Dp,
+    height: Dp,
+    round: Boolean = true,
+    onDrag: (Offset) -> Unit,
+    onEnd: () -> Unit
+) {
+    val currentDrag by rememberUpdatedState(onDrag)
+    val currentEnd by rememberUpdatedState(onEnd)
+    Box(
+        modifier = modifier
+            .width(width)
+            .height(height)
+            .background(
+                color = SignalOrange,
+                shape = if (round) RoundedCornerShape(percent = 50) else RoundedCornerShape(7.dp)
+            )
+            .border(
+                width = 1.dp,
+                color = Ink.copy(alpha = 0.55f),
+                shape = if (round) RoundedCornerShape(percent = 50) else RoundedCornerShape(7.dp)
+            )
+            .pointerInput(width, height) {
+                detectDragGestures(
+                    onDragEnd = { currentEnd() },
+                    onDragCancel = { currentEnd() }
+                ) { change, amount ->
+                    change.consume()
+                    currentDrag(amount)
+                }
+            }
+    )
+}
+
+@Composable
+private fun BoxScope.RotationHandle(
+    modifier: Modifier,
+    buttonWidthPx: Float,
+    buttonHeightPx: Float,
+    rotation: Float,
+    rotating: Boolean,
+    onRotationEvent: (Offset?, Boolean, Boolean) -> Unit
+) {
+    val currentEvent by rememberUpdatedState(onRotationEvent)
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .background(CircleShape)
+            .border(1.5.dp, SignalOrange, CircleShape)
+            .pointerInput(buttonWidthPx, buttonHeightPx) {
+                detectDragGestures(
+                    onDragStart = { currentEvent(null, true, false) },
+                    onDragEnd = { currentEvent(null, false, true) },
+                    onDragCancel = { currentEvent(null, false, true) }
+                ) { change, _ ->
+                    change.consume()
+                    currentEvent(change.position, false, false)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (rotating) "${rotation.roundToInt()}°" else "↻",
+            style = MaterialTheme.typography.labelSmall,
+            color = Ink
+        )
+    }
+}
+
+private fun commitResize(
+    button: RemoteButton,
+    baseWidthPx: Float,
+    baseHeightPx: Float,
+    resizeOffset: Offset,
+    density: Float,
+    grid: Float,
+    snapToGrid: Boolean,
+    canvasWidthDp: Float,
+    canvasHeightDp: Float,
+    onResize: (String, Float, Float) -> Unit
+) {
+    val widthDp = (baseWidthPx + resizeOffset.x) / density
+    val heightDp = (baseHeightPx + resizeOffset.y) / density
+    val snappedWidth = if (snapToGrid && grid > 0f) (widthDp / grid).roundToInt() * grid else widthDp
+    val snappedHeight = if (snapToGrid && grid > 0f) (heightDp / grid).roundToInt() * grid else heightDp
+    onResize(
+        button.id,
+        snappedWidth.coerceIn(40f, (canvasWidthDp - button.x).coerceAtLeast(40f)),
+        snappedHeight.coerceIn(40f, (canvasHeightDp - button.y).coerceAtLeast(40f))
+    )
+}
+
+private fun snapAngle(angle: Float): Float {
+    val normalized = ((angle % 360f) + 360f) % 360f
+    val nearest = (0..24).minByOrNull { index ->
+        val detent = index * 15f
+        min(abs(detent - normalized), abs(detent - 360f - normalized))
+    }?.times(15f) ?: normalized
+    val distance = min(abs(nearest - normalized), abs(nearest - 360f - normalized))
+    return if (distance <= 6f) nearest % 360f else normalized
+}
+
+private fun closestMatch(
+    candidates: List<Float>,
+    targets: List<Float>,
+    threshold: Float
+): Pair<Float, Float>? {
+    var best: Pair<Float, Float>? = null
+    var bestDistance = threshold
+    candidates.forEach { candidate ->
+        targets.forEach { target ->
+            val distance = abs(candidate - target)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = candidate to target
+            }
+        }
+    }
+    return best
+}
+
+private fun Modifier.drawStudioGrid(
+    gridDp: Float,
+    density: Float,
+    dotColor: Color
+): Modifier {
     return this.then(
         Modifier.drawBehind {
             val step = (gridDp * density).coerceAtLeast(4f)
-            val dotColor = GridDot
             var x = 0f
             var column = 0
             while (x <= size.width) {

@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -48,10 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ import com.proremote.app.data.IrSignal
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.defaultHeight
 import com.proremote.app.data.defaultWidth
+import com.proremote.app.data.directionKeys
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrCodec
 import com.proremote.app.ir.IrParseResult
@@ -69,6 +74,8 @@ import com.proremote.app.ir.LearnOutcome
 import com.proremote.app.ir.PresetLibrary
 import com.proremote.app.ui.components.RemoteButtonView
 import com.proremote.app.ui.components.RemoteIconLibrary
+import com.proremote.app.ui.components.RemoteSymbol
+import com.proremote.app.ui.components.SymbolCategory
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.Cream
@@ -82,6 +89,7 @@ import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.SwatchPalette
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,53 +102,89 @@ fun ButtonEditorSheet(
     onDismiss: () -> Unit,
     onSave: (RemoteButton) -> Unit,
     onDelete: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+    onLayer: (String, Boolean) -> Unit,
     onTestFire: (IrSignal) -> Unit,
     onLearn: suspend () -> LearnOutcome
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(button.id) { mutableStateOf(button) }
+    var tab by remember(button.id) { mutableStateOf("STYLE") }
     var direction by remember(button.id) { mutableStateOf(defaultDirection(button.shape)) }
-    val directions = directionsFor(draft.shape)
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    var hexText by remember(button.id) { mutableStateOf("") }
-    var rawText by remember(button.id) { mutableStateOf("") }
+    var symbolQuery by remember(button.id) { mutableStateOf("") }
+    var symbolCategory by remember(button.id) { mutableStateOf("ALL") }
+
+    var colorTarget by remember(button.id) { mutableStateOf("BODY") }
+    var hexText by remember(button.id) { mutableStateOf(colorHex(button.color)) }
+    var hue by remember(button.id) { mutableStateOf(hslOf(button.color)[0]) }
+    var saturation by remember(button.id) { mutableStateOf(hslOf(button.color)[1]) }
+    var lightness by remember(button.id) { mutableStateOf(hslOf(button.color)[2]) }
+
+    var hexSignalText by remember(button.id) { mutableStateOf("") }
+    var rawSignalText by remember(button.id) { mutableStateOf("") }
     var carrierText by remember(button.id) { mutableStateOf("38000") }
-    var inputMode by remember(button.id) { mutableStateOf("RAW") }
+    var signalMode by remember(button.id) { mutableStateOf("RAW") }
     var parseMessage by remember(button.id) { mutableStateOf<String?>(null) }
-    var colorText by remember(button.id) { mutableStateOf(colorHex(button.color)) }
     var presetBrand by remember(button.id) { mutableStateOf("Samsung") }
     var presetAction by remember(button.id) { mutableStateOf("POWER") }
 
+    val directions = draft.shape.directionKeys()
+
     LaunchedEffect(draft.shape) {
-        if (direction !in directionsFor(draft.shape)) {
-            direction = defaultDirection(draft.shape)
-        }
+        if (direction !in directions) direction = defaultDirection(draft.shape)
     }
 
     LaunchedEffect(button.id, direction) {
         val signal = directSignal(draft, direction)
-        hexText = signal?.hexCode.orEmpty()
-        rawText = signal?.pattern?.joinToString(", ").orEmpty()
+        hexSignalText = signal?.hexCode.orEmpty()
+        rawSignalText = signal?.pattern?.joinToString(", ").orEmpty()
         carrierText = (signal?.frequencyHz ?: 38_000).toString()
-        inputMode = if (signal?.hexCode != null) "HEX" else "RAW"
+        signalMode = if (signal?.hexCode != null) "HEX" else "RAW"
         parseMessage = null
+    }
+
+    fun currentTargetColor(): Int =
+        if (colorTarget == "BODY") draft.color else draft.textColor
+
+    fun loadColorState(color: Int) {
+        val hsl = hslOf(color)
+        hue = hsl[0]
+        saturation = hsl[1]
+        lightness = hsl[2]
+        hexText = colorHex(color)
+    }
+
+    fun setTargetColor(color: Int, sync: Boolean = true) {
+        draft = if (colorTarget == "BODY") {
+            draft.copy(color = color)
+        } else {
+            draft.copy(textColor = color)
+        }
+        if (sync) loadColorState(color)
+    }
+
+    fun applyHsl() {
+        val color = colorFromHsl(hue, saturation, lightness)
+        setTargetColor(color, sync = false)
+        hexText = colorHex(color)
     }
 
     fun applySignal(signal: IrSignal?) {
         draft = draft.withSignal(direction, signal)
         if (signal != null) {
-            rawText = signal.pattern.joinToString(", ")
-            hexText = signal.hexCode.orEmpty()
+            rawSignalText = signal.pattern.joinToString(", ")
+            hexSignalText = signal.hexCode.orEmpty()
             carrierText = signal.frequencyHz.toString()
         }
     }
 
     fun resolveSignal(): IrSignal? {
         val carrier = IrCodec.carrierOrDefault(carrierText)
-        if (inputMode == "HEX" && hexText.isNotBlank()) {
-            return when (val result = IrCodec.parseHex(hexText, carrier)) {
+        if (signalMode == "HEX" && hexSignalText.isNotBlank()) {
+            return when (val result = IrCodec.parseHex(hexSignalText, carrier)) {
                 is IrParseResult.Success -> result.signal
                 is IrParseResult.Error -> {
                     parseMessage = result.message
@@ -148,8 +192,8 @@ fun ButtonEditorSheet(
                 }
             }
         }
-        if (inputMode == "RAW" && rawText.isNotBlank()) {
-            return when (val result = IrCodec.parseRaw(rawText, carrier)) {
+        if (signalMode == "RAW" && rawSignalText.isNotBlank()) {
+            return when (val result = IrCodec.parseRaw(rawSignalText, carrier)) {
                 is IrParseResult.Success -> result.signal
                 is IrParseResult.Error -> {
                     parseMessage = result.message
@@ -172,7 +216,10 @@ fun ButtonEditorSheet(
 
     fun save() {
         val signal = resolveSignal()
-        if ((hexText.isNotBlank() || rawText.isNotBlank()) && signal == null) return
+        if ((hexSignalText.isNotBlank() || rawSignalText.isNotBlank()) && signal == null) {
+            tab = "IR"
+            return
+        }
         onSave(draft.withSignal(direction, signal))
         onDismiss()
     }
@@ -184,10 +231,10 @@ fun ButtonEditorSheet(
             when (outcome) {
                 is LearnOutcome.Learned -> {
                     draft = draft.withSignal(target, outcome.signal)
-                    rawText = outcome.signal.pattern.joinToString(", ")
-                    hexText = outcome.signal.hexCode.orEmpty()
+                    rawSignalText = outcome.signal.pattern.joinToString(", ")
+                    hexSignalText = outcome.signal.hexCode.orEmpty()
                     carrierText = outcome.signal.frequencyHz.toString()
-                    inputMode = "RAW"
+                    signalMode = "RAW"
                     parseMessage = "LEARNED · ${outcome.receiver}"
                 }
                 is LearnOutcome.NeedsPermission -> parseMessage = outcome.message
@@ -246,7 +293,7 @@ fun ButtonEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Eyebrow("BUTTON LAB")
                     Text(
                         text = draft.label.ifBlank { "UNTITLED" },
@@ -263,7 +310,7 @@ fun ButtonEditorSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(136.dp)
+                    .height(146.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Paper)
                     .border(1.dp, Hairline, RoundedCornerShape(24.dp)),
@@ -277,234 +324,101 @@ fun ButtonEditorSheet(
                     selected = false,
                     onFire = {},
                     onSelect = {},
-                    modifier = Modifier.size(
-                        width = draft.width.coerceIn(64f, 220f).dp,
-                        height = draft.height.coerceIn(48f, 190f).dp
-                    )
-                )
-            }
-
-            EditorSection("FORM") {
-                FlowRowSimple {
-                    ButtonShape.entries.forEach { shape ->
-                        StudioChip(
-                            label = shapeLabel(shape),
-                            selected = draft.shape == shape,
-                            onClick = {
-                                draft = draft.copy(
-                                    shape = shape,
-                                    width = shape.defaultWidth,
-                                    height = shape.defaultHeight
-                                )
-                                direction = defaultDirection(shape)
-                            }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                StudioField(
-                    value = draft.label,
-                    onValueChange = { draft = draft.copy(label = it.take(24)) },
-                    label = "LABEL",
-                    placeholder = "POWER"
-                )
-            }
-
-            EditorSection("GLYPH") {
-                FlowRowSimple {
-                    RemoteIconLibrary.forEach { item ->
-                        IconChoice(
-                            icon = item.vector,
-                            label = item.label,
-                            selected = draft.icon == item.key,
-                            onClick = { draft = draft.copy(icon = item.key) }
-                        )
-                    }
-                    IconChoice(
-                        icon = remoteIcon("edit"),
-                        label = "TEXT",
-                        selected = draft.icon == "text",
-                        onClick = { draft = draft.copy(icon = "text") }
-                    )
-                }
-            }
-
-            EditorSection("COLOR") {
-                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    SwatchPalette.forEach { color ->
-                        Swatch(
-                            color = color,
-                            selected = draft.color == color.toArgb(),
-                            onClick = {
-                                draft = draft.copy(color = color.toArgb())
-                                colorText = colorHex(color.toArgb())
-                            }
+                        .size(
+                            width = draft.width.coerceIn(64f, 230f).dp,
+                            height = draft.height.coerceIn(48f, 190f).dp
                         )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StudioField(
-                        value = colorText,
-                        onValueChange = { value ->
-                            colorText = value
-                            parseColor(value)?.let { draft = draft.copy(color = it) }
-                        },
-                        label = "CUSTOM HEX",
-                        placeholder = "#F2B441",
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    StudioChip(
-                        label = "INK",
-                        selected = draft.textColor == Ink.toArgb(),
-                        onClick = {
-                            draft = draft.copy(
-                                textColor = if (draft.textColor == Ink.toArgb()) {
-                                    Cream.toArgb()
-                                } else {
-                                    Ink.toArgb()
-                                }
-                            )
+                        .rotate(draft.rotation)
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StudioTab("STYLE", tab == "STYLE") { tab = "STYLE" }
+                StudioTab("IR SIGNAL", tab == "IR") { tab = "IR" }
+            }
+
+            if (tab == "STYLE") {
+                StyleTab(
+                    draft = draft,
+                    onDraft = { draft = it },
+                    symbolQuery = symbolQuery,
+                    onSymbolQuery = { symbolQuery = it },
+                    symbolCategory = symbolCategory,
+                    onSymbolCategory = { symbolCategory = it },
+                    colorTarget = colorTarget,
+                    onColorTarget = { target ->
+                        colorTarget = target
+                        loadColorState(if (target == "BODY") draft.color else draft.textColor)
+                    },
+                    hexText = hexText,
+                    onHexText = { value ->
+                        hexText = value
+                        parseColor(value)?.let { color ->
+                            setTargetColor(color, sync = false)
+                            val hsl = hslOf(color)
+                            hue = hsl[0]
+                            saturation = hsl[1]
+                            lightness = hsl[2]
                         }
-                    )
-                }
-            }
-
-            EditorSection("IR SIGNAL") {
-                if (directions.size > 1) {
-                    FlowRowSimple {
-                        directions.forEach { key ->
-                            StudioChip(
-                                label = DPadDirection.label(key),
-                                selected = direction == key,
-                                onClick = { direction = key }
-                            )
+                    },
+                    hue = hue,
+                    saturation = saturation,
+                    lightness = lightness,
+                    onHsl = { h, s, l ->
+                        hue = h
+                        saturation = s
+                        lightness = l
+                        applyHsl()
+                    },
+                    onSwatch = { color -> setTargetColor(color) },
+                    onResetCorners = { draft = draft.copy(cornerRadii = emptyList()) }
+                )
+            } else {
+                IrTab(
+                    draft = draft,
+                    onDraft = { draft = it },
+                    direction = direction,
+                    directions = directions,
+                    onDirection = { direction = it },
+                    hardwareStatus = hardwareStatus,
+                    learning = learning,
+                    parseMessage = parseMessage,
+                    signalMode = signalMode,
+                    onSignalMode = { signalMode = it },
+                    hexSignalText = hexSignalText,
+                    onHexSignalText = { hexSignalText = it; parseMessage = null },
+                    rawSignalText = rawSignalText,
+                    onRawSignalText = { rawSignalText = it; parseMessage = null },
+                    carrierText = carrierText,
+                    onCarrierText = { carrierText = it.filter { ch -> ch.isDigit() }.take(6) },
+                    presetBrand = presetBrand,
+                    onPresetBrand = { presetBrand = it },
+                    presetAction = presetAction,
+                    onPresetAction = { action ->
+                        presetAction = action
+                        val signal = PresetLibrary.preset(presetBrand, action).toSignal()
+                        if (signal != null) {
+                            applySignal(signal)
+                            parseMessage = "PRESET · $presetBrand $action"
+                        } else {
+                            parseMessage = "That preset could not be encoded."
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StudioChip("HEX", inputMode == "HEX") { inputMode = "HEX" }
-                    StudioChip("RAW", inputMode == "RAW") { inputMode = "RAW" }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                if (inputMode == "HEX") {
-                    StudioField(
-                        value = hexText,
-                        onValueChange = { hexText = it; parseMessage = null },
-                        label = "HEX CODE",
-                        placeholder = "0x20DF10EF"
-                    )
-                } else {
-                    StudioField(
-                        value = rawText,
-                        onValueChange = { rawText = it; parseMessage = null },
-                        label = "RAW MICROSECONDS",
-                        placeholder = "9000, 4500, 560, 560"
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                StudioField(
-                    value = carrierText,
-                    onValueChange = { carrierText = it.filter { ch -> ch.isDigit() }.take(6) },
-                    label = "CARRIER HZ",
-                    placeholder = "38000",
-                    keyboardType = KeyboardType.Number
-                )
-
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionKey(
-                        label = "TEST FIRE",
-                        color = Ink,
-                        textColor = Cream,
-                        muted = muted,
-                        hapticsEnabled = hapticsEnabled,
-                        modifier = Modifier.weight(1f),
-                        onClick = { testFire() }
-                    )
-                    ActionKey(
-                        label = if (learning) "LISTENING…" else "LEARN",
-                        color = Mustard,
-                        textColor = Ink,
-                        muted = muted,
-                        hapticsEnabled = hapticsEnabled,
-                        enabled = !learning,
-                        loading = learning,
-                        modifier = Modifier.weight(1f),
-                        onClick = { requestLearn() }
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = parseMessage
-                        ?: directSignal(draft, direction)?.summary()
-                        ?: "NO SIGNAL ASSIGNED",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (parseMessage?.contains("READY") == true ||
-                        parseMessage?.contains("LEARNED") == true
-                    ) {
-                        Ink
-                    } else {
-                        Ink.copy(alpha = 0.62f)
+                    },
+                    onTestFire = { testFire() },
+                    onLearn = { requestLearn() },
+                    onClearSignal = {
+                        applySignal(null)
+                        hexSignalText = ""
+                        rawSignalText = ""
+                        parseMessage = "SIGNAL CLEARED"
                     }
                 )
-
-                Spacer(Modifier.height(14.dp))
-                Eyebrow("QUICK ASSIGN")
-                Spacer(Modifier.height(7.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    PresetLibrary.brands.forEach { brand ->
-                        StudioChip(
-                            label = brand.uppercase(),
-                            selected = presetBrand == brand,
-                            onClick = { presetBrand = brand }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(7.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    PresetLibrary.actions.forEach { action ->
-                        StudioChip(
-                            label = action,
-                            selected = presetAction == action,
-                            onClick = {
-                                presetAction = action
-                                val signal = PresetLibrary.preset(presetBrand, action).toSignal()
-                                if (signal != null) {
-                                    applySignal(signal)
-                                    parseMessage = "PRESET · $presetBrand $action"
-                                } else {
-                                    parseMessage = "That preset could not be encoded."
-                                }
-                            }
-                        )
-                    }
-                }
             }
 
             Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionKey(
                     label = "DELETE",
                     color = Oxblood,
@@ -518,51 +432,525 @@ fun ButtonEditorSheet(
                     }
                 )
                 ActionKey(
-                    label = "SAVE BUTTON",
+                    label = "DUPLICATE",
+                    color = PaperDeep,
+                    textColor = Ink,
+                    muted = muted,
+                    hapticsEnabled = hapticsEnabled,
+                    modifier = Modifier.weight(1.2f),
+                    onClick = {
+                        onDuplicate(draft.id)
+                        onDismiss()
+                    }
+                )
+                ActionKey(
+                    label = "SAVE KEY",
                     color = SignalOrange,
                     textColor = Ink,
                     muted = muted,
                     hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(2f),
+                    modifier = Modifier.weight(1.4f),
                     onClick = { save() }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionKey(
+                    label = "LAYER BACK",
+                    color = PaperDeep,
+                    textColor = Ink,
+                    muted = muted,
+                    hapticsEnabled = hapticsEnabled,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onLayer(draft.id, false) }
+                )
+                ActionKey(
+                    label = "LAYER FRONT",
+                    color = Mustard,
+                    textColor = Ink,
+                    muted = muted,
+                    hapticsEnabled = hapticsEnabled,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onLayer(draft.id, true) }
                 )
             }
         }
     }
 }
 
-private fun defaultDirection(shape: ButtonShape): String = when (shape) {
-    ButtonShape.VerticalRocker -> DPadDirection.Up
-    ButtonShape.HorizontalPill -> DPadDirection.Left
-    else -> DPadDirection.Ok
+@Composable
+private fun StyleTab(
+    draft: RemoteButton,
+    onDraft: (RemoteButton) -> Unit,
+    symbolQuery: String,
+    onSymbolQuery: (String) -> Unit,
+    symbolCategory: String,
+    onSymbolCategory: (String) -> Unit,
+    colorTarget: String,
+    onColorTarget: (String) -> Unit,
+    hexText: String,
+    onHexText: (String) -> Unit,
+    hue: Float,
+    saturation: Float,
+    lightness: Float,
+    onHsl: (Float, Float, Float) -> Unit,
+    onSwatch: (Int) -> Unit,
+    onResetCorners: () -> Unit
+) {
+    EditorSection("SHAPE LIBRARY") {
+        FlowRowSimple {
+            ButtonShape.entries.forEach { shape ->
+                StudioChip(
+                    label = shapeLabel(shape),
+                    selected = draft.shape == shape,
+                    onClick = {
+                        onDraft(
+                            draft.copy(
+                                shape = shape,
+                                width = shape.defaultWidth,
+                                height = shape.defaultHeight
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    EditorSection("LABEL & TYPOGRAPHY") {
+        StudioField(
+            value = draft.label,
+            onValueChange = { onDraft(draft.copy(label = it.take(28))) },
+            label = "PRIMARY LABEL",
+            placeholder = "VOL +"
+        )
+        Spacer(Modifier.height(8.dp))
+        StudioField(
+            value = draft.secondaryLabel,
+            onValueChange = { onDraft(draft.copy(secondaryLabel = it.take(28))) },
+            label = "SECONDARY LINE",
+            placeholder = "VOL −"
+        )
+        Spacer(Modifier.height(8.dp))
+        StudioSlider(
+            label = "TEXT SIZE",
+            value = draft.textSize,
+            range = 6f..26f,
+            suffix = "sp"
+        ) { onDraft(draft.copy(textSize = it)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("BOLD", draft.textBold) { onDraft(draft.copy(textBold = !draft.textBold)) }
+            StudioChip("MONO", draft.textMono) { onDraft(draft.copy(textMono = !draft.textMono)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        StudioSlider(
+            label = "TEXT X",
+            value = draft.textOffsetX,
+            range = -40f..40f,
+            suffix = "dp"
+        ) { onDraft(draft.copy(textOffsetX = it)) }
+        StudioSlider(
+            label = "TEXT Y",
+            value = draft.textOffsetY,
+            range = -40f..40f,
+            suffix = "dp"
+        ) { onDraft(draft.copy(textOffsetY = it)) }
+        StudioSlider(
+            label = "TEXT ROTATION",
+            value = draft.textRotation,
+            range = 0f..360f,
+            suffix = "°"
+        ) { onDraft(draft.copy(textRotation = it)) }
+    }
+
+    EditorSection("REMOTE SYMBOL LIBRARY") {
+        OutlinedTextField(
+            value = symbolQuery,
+            onValueChange = onSymbolQuery,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("SEARCH SYMBOLS", style = MaterialTheme.typography.labelSmall) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = Ink.copy(alpha = 0.5f)
+                )
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StudioChip("ALL", symbolCategory == "ALL") { onSymbolCategory("ALL") }
+            SymbolCategory.all.forEach { category ->
+                StudioChip(category, symbolCategory == category) { onSymbolCategory(category) }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        val filtered = RemoteIconLibrary.filter { symbol ->
+            (symbolCategory == "ALL" || symbol.category == symbolCategory) &&
+                (symbolQuery.isBlank() || symbol.label.contains(symbolQuery, ignoreCase = true) ||
+                    symbol.key.contains(symbolQuery, ignoreCase = true))
+        }
+        if (filtered.isEmpty()) {
+            Text(
+                "NO SYMBOLS MATCH THAT SEARCH",
+                style = MaterialTheme.typography.labelSmall,
+                color = Ink.copy(alpha = 0.4f)
+            )
+        } else {
+            FlowRowSimple {
+                filtered.forEach { symbol ->
+                    SymbolChoice(
+                        symbol = symbol,
+                        selected = draft.icon == symbol.key,
+                        onClick = { onDraft(draft.copy(icon = symbol.key)) }
+                    )
+                }
+            }
+        }
+    }
+
+    EditorSection("COLOR & FINISH") {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("BODY", colorTarget == "BODY") { onColorTarget("BODY") }
+            StudioChip("ICON / TEXT", colorTarget == "INK") { onColorTarget("INK") }
+            StudioChip("GLOSSY", draft.glossy) { onDraft(draft.copy(glossy = !draft.glossy)) }
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SwatchPalette.forEach { color ->
+                Swatch(
+                    color = color,
+                    selected = currentColor(draft, colorTarget) == color.toArgb(),
+                    onClick = { onSwatch(color.toArgb()) }
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        StudioField(
+            value = hexText,
+            onValueChange = onHexText,
+            label = "HEX ${if (colorTarget == "BODY") "BODY" else "INK"}",
+            placeholder = "#F2B441"
+        )
+        Spacer(Modifier.height(6.dp))
+        StudioSlider(
+            label = "HUE",
+            value = hue,
+            range = 0f..360f,
+            suffix = "°"
+        ) { onHsl(it, saturation, lightness) }
+        StudioSlider(
+            label = "SATURATION",
+            value = saturation,
+            range = 0f..100f,
+            suffix = "%"
+        ) { onHsl(hue, it, lightness) }
+        StudioSlider(
+            label = "LIGHTNESS",
+            value = lightness,
+            range = 0f..100f,
+            suffix = "%"
+        ) { onHsl(hue, saturation, it) }
+    }
+
+    EditorSection("SHAPE SCULPT") {
+        val autoRadii = autoCornerRadii(draft.shape)
+        val radii = if (draft.cornerRadii.size == 4) draft.cornerRadii else autoRadii
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("CORNER SCULPT", draft.cornerRadii.size == 4) {
+                onDraft(
+                    draft.copy(
+                        cornerRadii = if (draft.cornerRadii.size == 4) emptyList() else autoRadii
+                    )
+                )
+            }
+            StudioChip("RESET", false) { onResetCorners() }
+        }
+        Spacer(Modifier.height(7.dp))
+        listOf("TOP LEFT", "TOP RIGHT", "BOTTOM RIGHT", "BOTTOM LEFT").forEachIndexed { index, label ->
+            StudioSlider(
+                label = label,
+                value = radii[index],
+                range = 0f..72f,
+                suffix = "dp"
+            ) { value ->
+                val next = radii.toMutableList()
+                next[index] = value
+                onDraft(draft.copy(cornerRadii = next))
+            }
+        }
+        StudioSlider(
+            label = "EDGE CROP",
+            value = draft.cropInset,
+            range = 0f..24f,
+            suffix = "dp"
+        ) { onDraft(draft.copy(cropInset = it)) }
+        StudioSlider(
+            label = "INNER BEVEL",
+            value = draft.bevelDepth,
+            range = 0.25f..2.5f,
+            suffix = "×"
+        ) { onDraft(draft.copy(bevelDepth = it)) }
+        StudioSlider(
+            label = "ELEVATION",
+            value = draft.elevation,
+            range = 0.25f..3f,
+            suffix = "×"
+        ) { onDraft(draft.copy(elevation = it)) }
+        StudioSlider(
+            label = "ROTATION",
+            value = draft.rotation,
+            range = 0f..360f,
+            suffix = "°"
+        ) { onDraft(draft.copy(rotation = it)) }
+    }
 }
 
-private fun directionsFor(shape: ButtonShape): List<String> = when (shape) {
-    ButtonShape.DPad -> DPadDirection.all
-    ButtonShape.VerticalRocker -> listOf(DPadDirection.Up, DPadDirection.Down)
-    ButtonShape.HorizontalPill -> listOf(DPadDirection.Left, DPadDirection.Right)
-    else -> listOf(DPadDirection.Ok)
+@Composable
+private fun IrTab(
+    draft: RemoteButton,
+    onDraft: (RemoteButton) -> Unit,
+    direction: String,
+    directions: List<String>,
+    onDirection: (String) -> Unit,
+    hardwareStatus: HardwareStatus,
+    learning: Boolean,
+    parseMessage: String?,
+    signalMode: String,
+    onSignalMode: (String) -> Unit,
+    hexSignalText: String,
+    onHexSignalText: (String) -> Unit,
+    rawSignalText: String,
+    onRawSignalText: (String) -> Unit,
+    carrierText: String,
+    onCarrierText: (String) -> Unit,
+    presetBrand: String,
+    onPresetBrand: (String) -> Unit,
+    presetAction: String,
+    onPresetAction: (String) -> Unit,
+    onTestFire: () -> Unit,
+    onLearn: () -> Unit,
+    onClearSignal: () -> Unit
+) {
+    EditorSection("LIVE LEARN") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (hardwareStatus.canLearn) {
+                            Color(0xFF3F9B63)
+                        } else {
+                            Oxblood
+                        }
+                    )
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = if (hardwareStatus.canLearn) {
+                    "RECEIVER READY · ${receiverSummary(hardwareStatus)}"
+                } else {
+                    "TRANSMIT-ONLY HARDWARE · NO IR RECEIVER"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Ink.copy(alpha = 0.6f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        ActionKey(
+            label = if (learning) "LISTENING…" else "POINT REMOTE & PRESS TO LEARN",
+            color = Mustard,
+            textColor = Ink,
+            muted = false,
+            hapticsEnabled = true,
+            enabled = !learning,
+            loading = learning,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onLearn
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "USB-C OTG and 3.5 mm receivers are detected automatically. A phone with only a built-in blaster can transmit, but cannot capture an incoming signal.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Ink.copy(alpha = 0.5f)
+        )
+    }
+
+    EditorSection("MANUAL CODE") {
+        if (directions.size > 1) {
+            FlowRowSimple {
+                directions.forEach { key ->
+                    StudioChip(
+                        label = DPadDirection.label(key),
+                        selected = direction == key,
+                        onClick = { onDirection(key) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("HEX", signalMode == "HEX") { onSignalMode("HEX") }
+            StudioChip("RAW", signalMode == "RAW") { onSignalMode("RAW") }
+            StudioChip("CLEAR", false) { onClearSignal() }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (signalMode == "HEX") {
+            StudioField(
+                value = hexSignalText,
+                onValueChange = onHexSignalText,
+                label = "HEX CODE",
+                placeholder = "0x20DF10EF"
+            )
+        } else {
+            StudioField(
+                value = rawSignalText,
+                onValueChange = onRawSignalText,
+                label = "RAW MICROSECOND PULSES",
+                placeholder = "9000, 4500, 560, 560"
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        StudioField(
+            value = carrierText,
+            onValueChange = onCarrierText,
+            label = "CARRIER FREQUENCY",
+            placeholder = "38000",
+            keyboardType = KeyboardType.Number
+        )
+        Spacer(Modifier.height(8.dp))
+        ActionKey(
+            label = "TEST FIRE",
+            color = Ink,
+            textColor = Cream,
+            muted = false,
+            hapticsEnabled = true,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onTestFire
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = parseMessage
+                ?: directSignal(draft, direction)?.summary()
+                ?: "NO SIGNAL ASSIGNED TO ${DPadDirection.label(direction)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (parseMessage?.contains("READY") == true ||
+                parseMessage?.contains("LEARNED") == true ||
+                parseMessage?.contains("PRESET") == true
+            ) {
+                Ink
+            } else {
+                Ink.copy(alpha = 0.58f)
+            }
+        )
+    }
+
+    EditorSection("BRAND QUICK-FILL") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            PresetLibrary.brands.forEach { brand ->
+                StudioChip(brand.uppercase(), presetBrand == brand) { onPresetBrand(brand) }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            PresetLibrary.actions.forEach { action ->
+                StudioChip(action, presetAction == action) { onPresetAction(action) }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = "TAP A BRAND, THEN AN ACTION TO FILL THE CURRENT DIRECTION.",
+            style = MaterialTheme.typography.labelSmall,
+            color = Ink.copy(alpha = 0.4f)
+        )
+    }
 }
 
-private fun directSignal(button: RemoteButton, direction: String): IrSignal? {
-    return if (direction == DPadDirection.Ok) button.signal else button.dpadSignals[direction]
+@Composable
+private fun SymbolChoice(
+    symbol: RemoteSymbol,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(52.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(if (selected) SignalOrange else PaperDeep)
+                .border(
+                    1.dp,
+                    if (selected) Ink else Ink.copy(alpha = 0.10f),
+                    RoundedCornerShape(13.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (symbol.glyph != null) {
+                Text(
+                    text = symbol.glyph,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Ink
+                )
+            } else {
+                Icon(
+                    imageVector = symbol.vector ?: remoteIcon("ok"),
+                    contentDescription = symbol.label,
+                    tint = if (selected) Ink else Ink.copy(alpha = 0.78f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
 }
 
-private fun shapeLabel(shape: ButtonShape): String = when (shape) {
-    ButtonShape.Circle -> "CIRCLE"
-    ButtonShape.Squircle -> "SQUIRCLE"
-    ButtonShape.VerticalRocker -> "V ROCKER"
-    ButtonShape.HorizontalPill -> "H PILL"
-    ButtonShape.WideBar -> "WIDE BAR"
-    ButtonShape.DPad -> "D-PAD"
-}
-
-private fun colorHex(color: Int): String = "#%06X".format(0xFFFFFF and color)
-
-private fun parseColor(value: String): Int? {
-    val cleaned = value.trim().let { if (it.startsWith("#")) it else "#$it" }
-    if (cleaned.length !in 7..9) return null
-    return runCatching { android.graphics.Color.parseColor(cleaned) }.getOrNull()
+@Composable
+private fun StudioTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(if (selected) Ink else Color.Transparent)
+            .border(
+                1.dp,
+                if (selected) Ink else Ink.copy(alpha = 0.18f),
+                RoundedCornerShape(percent = 50)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) Cream else Ink
+        )
+    }
 }
 
 @Composable
@@ -623,42 +1011,6 @@ private fun StudioChip(
 }
 
 @Composable
-private fun IconChoice(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(52.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(if (selected) SignalOrange else PaperDeep)
-                .border(
-                    1.dp,
-                    if (selected) Ink else Ink.copy(alpha = 0.10f),
-                    RoundedCornerShape(13.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) Ink else Ink.copy(alpha = 0.78f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun Swatch(
     color: Color,
     selected: Boolean,
@@ -703,16 +1055,53 @@ private fun StudioField(
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Ink,
-            unfocusedBorderColor = Hairline,
-            focusedContainerColor = Paper,
-            unfocusedContainerColor = Paper.copy(alpha = 0.4f),
-            cursorColor = SignalOrange,
-            focusedLabelColor = Ink,
-            unfocusedLabelColor = Ink.copy(alpha = 0.45f)
-        )
+        colors = fieldColors()
     )
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Ink,
+    unfocusedBorderColor = Hairline,
+    focusedContainerColor = Paper,
+    unfocusedContainerColor = Paper.copy(alpha = 0.4f),
+    cursorColor = SignalOrange,
+    focusedLabelColor = Ink,
+    unfocusedLabelColor = Ink.copy(alpha = 0.45f)
+)
+
+@Composable
+private fun StudioSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    suffix: String = "",
+    onChange: (Float) -> Unit
+) {
+    Column(Modifier.padding(vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Ink.copy(alpha = 0.5f),
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (suffix == "°" || suffix == "dp" || suffix == "sp") {
+                    "${value.roundToInt()}$suffix"
+                } else {
+                    String.format("%.2f%s", value, suffix)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Ink
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range
+        )
+    }
 }
 
 @Composable
@@ -754,4 +1143,70 @@ private fun ActionKey(
             }
         }
     }
+}
+
+private fun defaultDirection(shape: ButtonShape): String = when (shape) {
+    ButtonShape.VerticalRocker -> DPadDirection.Up
+    ButtonShape.HorizontalPill -> DPadDirection.Left
+    ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad -> DPadDirection.Ok
+    else -> DPadDirection.Ok
+}
+
+private fun directSignal(button: RemoteButton, direction: String): IrSignal? {
+    return if (direction == DPadDirection.Ok) button.signal else button.dpadSignals[direction]
+}
+
+private fun shapeLabel(shape: ButtonShape): String = when (shape) {
+    ButtonShape.Circle -> "CIRCLE"
+    ButtonShape.Squircle -> "SQUIRCLE"
+    ButtonShape.CapsulePill -> "CAPSULE"
+    ButtonShape.RoundedRectangle -> "ROUNDED"
+    ButtonShape.WideBar -> "WIDE BAR"
+    ButtonShape.DPad -> "SOLID D-PAD"
+    ButtonShape.RingDPad -> "RING D-PAD"
+    ButtonShape.CrossDPad -> "CROSS D-PAD"
+    ButtonShape.VerticalRocker -> "V ROCKER"
+    ButtonShape.HorizontalPill -> "H ROCKER"
+    ButtonShape.SculptedPlus -> "PLUS KEY"
+    ButtonShape.Chevron -> "CHEVRON"
+    ButtonShape.ArcSegment -> "ARC SEGMENT"
+}
+
+private fun autoCornerRadii(shape: ButtonShape): List<Float> = when (shape) {
+    ButtonShape.Circle, ButtonShape.DPad, ButtonShape.RingDPad -> List(4) { 48f }
+    ButtonShape.Squircle -> List(4) { 28f }
+    ButtonShape.CapsulePill, ButtonShape.VerticalRocker, ButtonShape.HorizontalPill ->
+        List(4) { 40f }
+    ButtonShape.WideBar -> List(4) { 18f }
+    else -> List(4) { 20f }
+}
+
+private fun currentColor(button: RemoteButton, target: String): Int =
+    if (target == "BODY") button.color else button.textColor
+
+private fun colorHex(color: Int): String = "#%06X".format(0xFFFFFF and color)
+
+private fun parseColor(value: String): Int? {
+    val cleaned = value.trim().let { if (it.startsWith("#")) it else "#$it" }
+    if (cleaned.length !in 7..9) return null
+    return runCatching { android.graphics.Color.parseColor(cleaned) }.getOrNull()
+}
+
+private fun hslOf(color: Int): List<Float> {
+    val hsl = FloatArray(3)
+    android.graphics.Color.colorToHSL(color, hsl)
+    return listOf(hsl[0], hsl[1] * 100f, hsl[2] * 100f)
+}
+
+private fun colorFromHsl(hue: Float, saturation: Float, lightness: Float): Int =
+    Color.hsl(
+        hue = hue.coerceIn(0f, 360f),
+        saturation = (saturation / 100f).coerceIn(0f, 1f),
+        lightness = (lightness / 100f).coerceIn(0f, 1f)
+    ).toArgb()
+
+private fun receiverSummary(status: HardwareStatus): String = when {
+    status.usbReceivers.isNotEmpty() -> "USB-C OTG"
+    status.audioInput -> "3.5 MM / MIC INPUT"
+    else -> "NO RECEIVER"
 }

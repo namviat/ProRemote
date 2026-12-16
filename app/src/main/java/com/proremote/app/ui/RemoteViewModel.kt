@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.proremote.app.AppContainer
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
+import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.DPadDirection
 import com.proremote.app.data.IrSignal
 import com.proremote.app.data.OutputPreference
@@ -13,7 +14,9 @@ import com.proremote.app.data.ProfileRepository
 import com.proremote.app.data.ProfileStore
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.RemoteProfile
-import com.proremote.app.data.StarterProfiles
+import com.proremote.app.data.defaultHeight
+import com.proremote.app.data.defaultWidth
+import com.proremote.app.data.directionKeys
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrHardwareManager
 import com.proremote.app.ir.LearnOutcome
@@ -41,6 +44,7 @@ data class EditorUiState(
     val editingButtonId: String? = null,
     val showProfiles: Boolean = false,
     val showHardware: Boolean = false,
+    val showSwitcher: Boolean = false,
     val learning: Boolean = false,
     val learningDirection: String? = null,
     val message: UiMessage? = null
@@ -55,7 +59,7 @@ class RemoteViewModel(
     val store: StateFlow<ProfileStore> = repository.store.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = StarterProfiles.store
+        initialValue = ProfileStore()
     )
 
     private val _ui = MutableStateFlow(EditorUiState())
@@ -101,7 +105,8 @@ class RemoteViewModel(
         _ui.update {
             it.copy(
                 editMode = enabled,
-                selectedButtonId = if (enabled) it.selectedButtonId else null
+                selectedButtonId = if (enabled) it.selectedButtonId else null,
+                showSwitcher = if (enabled) false else it.showSwitcher
             )
         }
     }
@@ -119,7 +124,7 @@ class RemoteViewModel(
     }
 
     fun showProfiles(show: Boolean) {
-        _ui.update { it.copy(showProfiles = show) }
+        _ui.update { it.copy(showProfiles = show, showSwitcher = if (show) false else it.showSwitcher) }
     }
 
     fun showHardware(show: Boolean) {
@@ -127,36 +132,79 @@ class RemoteViewModel(
         if (show) refreshHardware()
     }
 
+    fun showSwitcher(show: Boolean) {
+        _ui.update { it.copy(showSwitcher = show) }
+    }
+
+    fun createRemote(name: String? = null) {
+        val current = store.value
+        val cleanName = name?.trim()?.takeIf { it.isNotBlank() } ?: nextRemoteName(current.profiles)
+        val profile = RemoteProfile(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            chassis = ChassisFinish.MatteCream,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            repository.mutate {
+                it.copy(
+                    profiles = it.profiles + profile,
+                    activeProfileId = profile.id
+                )
+            }
+        }
+        _ui.update {
+            it.copy(
+                editMode = true,
+                showSwitcher = false,
+                showProfiles = false,
+                selectedButtonId = null,
+                editingButtonId = null
+            )
+        }
+        notify("$cleanName created · spawn your first key")
+    }
+
+    private fun nextRemoteName(profiles: List<RemoteProfile>): String {
+        var index = profiles.size + 1
+        val names = profiles.map { it.name }.toSet()
+        while ("REMOTE ${index.toString().padStart(2, '0')}" in names) index += 1
+        return "REMOTE ${index.toString().padStart(2, '0')}"
+    }
+
+    fun setChassis(profileId: String, finish: ChassisFinish) {
+        viewModelScope.launch {
+            repository.mutate { store ->
+                store.copy(
+                    profiles = store.profiles.map {
+                        if (it.id == profileId) {
+                            it.copy(chassis = finish, updatedAt = System.currentTimeMillis())
+                        } else {
+                            it
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     fun addButton(shape: ButtonShape) {
         val id = UUID.randomUUID().toString()
         mutateActive { profile ->
             val index = profile.buttons.size
-            val size = when (shape) {
-                ButtonShape.Circle -> 84f to 84f
-                ButtonShape.Squircle -> 86f to 86f
-                ButtonShape.VerticalRocker -> 66f to 176f
-                ButtonShape.HorizontalPill -> 180f to 54f
-                ButtonShape.WideBar -> 160f to 58f
-                ButtonShape.DPad -> 146f to 146f
-            }
             val column = index % 4
             val row = index / 4
             profile.copy(
                 buttons = profile.buttons + RemoteButton(
                     id = id,
                     label = shape.name.uppercase().replace("_", " "),
-                    icon = when (shape) {
-                        ButtonShape.DPad -> "dpad"
-                        ButtonShape.VerticalRocker -> "volume"
-                        ButtonShape.HorizontalPill -> "source"
-                        ButtonShape.WideBar -> "menu"
-                        else -> "power"
-                    },
+                    icon = defaultIcon(shape),
                     shape = shape,
-                    x = 20f + column * 78f,
-                    y = 20f + row * 96f,
-                    width = size.first,
-                    height = size.second,
+                    x = (20f + column * 78f).coerceAtMost(260f),
+                    y = (20f + row * 96f).coerceAtMost(440f),
+                    width = shape.defaultWidth,
+                    height = shape.defaultHeight,
                     color = when (index % 3) {
                         0 -> 0xFF252522.toInt()
                         1 -> 0xFFF5F1E8.toInt()
@@ -167,6 +215,16 @@ class RemoteViewModel(
             )
         }
         _ui.update { it.copy(selectedButtonId = id, editingButtonId = id) }
+    }
+
+    private fun defaultIcon(shape: ButtonShape): String = when (shape) {
+        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad, ButtonShape.ArcSegment -> "dpad"
+        ButtonShape.VerticalRocker -> "volume"
+        ButtonShape.HorizontalPill, ButtonShape.CapsulePill -> "source"
+        ButtonShape.WideBar, ButtonShape.RoundedRectangle -> "menu"
+        ButtonShape.SculptedPlus -> "ok"
+        ButtonShape.Chevron -> "up"
+        else -> "power"
     }
 
     fun updateButton(button: RemoteButton) {
@@ -197,6 +255,45 @@ class RemoteViewModel(
         }
     }
 
+    fun rotateButton(id: String, rotation: Float) {
+        mutateActive { profile ->
+            profile.copy(
+                buttons = profile.buttons.map {
+                    if (it.id == id) it.copy(rotation = ((rotation % 360f) + 360f) % 360f) else it
+                }
+            )
+        }
+    }
+
+    fun duplicateButton(id: String) {
+        val copyId = UUID.randomUUID().toString()
+        mutateActive { profile ->
+            val index = profile.buttons.indexOfFirst { it.id == id }
+            if (index < 0) return@mutateActive profile
+            val source = profile.buttons[index]
+            val copy = source.copy(
+                id = copyId,
+                x = (source.x + 16f).coerceAtMost(300f),
+                y = (source.y + 16f).coerceAtMost(460f),
+                label = source.label
+            )
+            val next = profile.buttons.toMutableList()
+            next.add(index + 1, copy)
+            profile.copy(buttons = next)
+        }
+        _ui.update { it.copy(selectedButtonId = copyId, editingButtonId = copyId) }
+    }
+
+    fun layerButton(id: String, toFront: Boolean) {
+        mutateActive { profile ->
+            val button = profile.buttons.firstOrNull { it.id == id } ?: return@mutateActive profile
+            val remaining = profile.buttons.filterNot { it.id == id }
+            profile.copy(
+                buttons = if (toFront) remaining + button else listOf(button) + remaining
+            )
+        }
+    }
+
     fun deleteButton(id: String) {
         mutateActive { profile ->
             profile.copy(buttons = profile.buttons.filterNot { it.id == id })
@@ -213,26 +310,19 @@ class RemoteViewModel(
         viewModelScope.launch {
             repository.mutate { it.copy(activeProfileId = id) }
         }
-        showProfiles(false)
+        _ui.update {
+            it.copy(
+                showProfiles = false,
+                showSwitcher = false,
+                editMode = false,
+                selectedButtonId = null,
+                editingButtonId = null
+            )
+        }
     }
 
     fun createProfile(name: String) {
-        val clean = name.trim().ifBlank { "NEW REMOTE" }
-        val profile = RemoteProfile(
-            id = UUID.randomUUID().toString(),
-            name = clean,
-            createdAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
-        )
-        viewModelScope.launch {
-            repository.mutate {
-                it.copy(
-                    profiles = it.profiles + profile,
-                    activeProfileId = profile.id
-                )
-            }
-        }
-        notify("Created $clean")
+        createRemote(name)
     }
 
     fun duplicateProfile(id: String) {
@@ -240,6 +330,9 @@ class RemoteViewModel(
         val copy = source.copy(
             id = UUID.randomUUID().toString(),
             name = "${source.name} COPY",
+            buttons = source.buttons.map {
+                it.copy(id = UUID.randomUUID().toString())
+            },
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
@@ -257,7 +350,11 @@ class RemoteViewModel(
             repository.mutate { store ->
                 store.copy(
                     profiles = store.profiles.map {
-                        if (it.id == id) it.copy(name = clean, updatedAt = System.currentTimeMillis()) else it
+                        if (it.id == id) {
+                            it.copy(name = clean, updatedAt = System.currentTimeMillis())
+                        } else {
+                            it
+                        }
                     }
                 )
             }
@@ -265,29 +362,31 @@ class RemoteViewModel(
     }
 
     fun deleteProfile(id: String) {
-        val current = store.value
-        if (current.profiles.size <= 1) {
-            notify("Keep at least one remote profile.")
-            return
-        }
         viewModelScope.launch {
             repository.mutate { store ->
                 val remaining = store.profiles.filterNot { it.id == id }
                 store.copy(
                     profiles = remaining,
-                    activeProfileId = if (store.activeProfileId == id) {
-                        remaining.first().id
-                    } else {
-                        store.activeProfileId
+                    activeProfileId = when {
+                        store.activeProfileId != id -> store.activeProfileId
+                        else -> remaining.firstOrNull()?.id.orEmpty()
                     }
                 )
             }
+        }
+        _ui.update {
+            it.copy(
+                editMode = if (store.value.profiles.size <= 1) false else it.editMode,
+                selectedButtonId = null,
+                editingButtonId = null
+            )
         }
     }
 
     fun toggleMuted() = updateSettings { it.copy(muted = !it.muted) }
     fun toggleHaptics() = updateSettings { it.copy(hapticsEnabled = !it.hapticsEnabled) }
     fun toggleSnap() = updateSettings { it.copy(snapToGrid = !it.snapToGrid) }
+    fun toggleSmartGuides() = updateSettings { it.copy(smartGuides = !it.smartGuides) }
     fun setGridSize(size: Float) = updateSettings { it.copy(gridSizeDp = size.coerceIn(4f, 24f)) }
     fun setOutputPreference(preference: OutputPreference) =
         updateSettings { it.copy(outputPreference = preference) }

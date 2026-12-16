@@ -28,5 +28,10 @@ val SwatchPalette = listOf(
     Oxblood,
     Color(0xFF5B6770),
     Color(0xFFB7A6C9),
-    Color(0xFFD8D2C5)
+    Color(0xFFD8D2C5),
+    Color(0xFFD9473F),
+    Color(0xFF3F9B63),
+    Color(0xFFF2C94C),
+    Color(0xFF3F72B8),
+    Color(0xFFCFD1CE)
 )

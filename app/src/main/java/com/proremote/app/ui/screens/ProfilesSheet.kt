@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.proremote.app.data.AppSettings
+import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
@@ -52,6 +53,7 @@ import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
+import com.proremote.app.ui.theme.style
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,10 +69,13 @@ fun ProfilesSheet(
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
     onToggleSnap: () -> Unit,
+    onToggleGuides: () -> Unit,
     onGridSize: (Float) -> Unit,
+    onChassis: (ChassisFinish) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
     var newName by remember { mutableStateOf("") }
     var renamingId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -163,6 +168,15 @@ fun ProfilesSheet(
 
             Spacer(Modifier.height(18.dp))
 
+            if (profiles.isEmpty()) {
+                Text(
+                    text = "NO REMOTES YET · NAME ONE ABOVE AND TAP THE ORANGE KEY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
+            }
+
             profiles.forEachIndexed { index, profile ->
                 val active = profile.id == activeProfileId
                 Column(
@@ -253,8 +267,54 @@ fun ProfilesSheet(
                             }
                         }
                         ProfileChip("DUPLICATE", false) { onDuplicate(profile.id) }
-                        if (profiles.size > 1) {
-                            ProfileChip("DELETE", false) { onDelete(profile.id) }
+                        ProfileChip("DELETE", false) { onDelete(profile.id) }
+                    }
+                }
+            }
+
+            if (activeProfile != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "REMOTE CHASSIS FINISH",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Ink.copy(alpha = 0.5f)
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    ChassisFinish.entries.forEach { finish ->
+                        val finishStyle = finish.style()
+                        val selected = activeProfile.chassis == finish
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(if (selected) Ink else Paper)
+                                .border(
+                                    1.dp,
+                                    if (selected) Ink else Hairline,
+                                    RoundedCornerShape(percent = 50)
+                                )
+                                .clickable { onChassis(finish) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(13.dp)
+                                    .clip(CircleShape)
+                                    .background(finishStyle.shell)
+                                    .border(1.dp, finishStyle.shellEdge, CircleShape)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = finishStyle.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) Cream else Ink
+                            )
                         }
                     }
                 }
@@ -296,7 +356,39 @@ fun ProfilesSheet(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Paper)
+                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("SMART ALIGNMENT GUIDES", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = "Magnetic edges, centers and canvas axis",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Ink.copy(alpha = 0.55f)
+                    )
+                }
+                Switch(
+                    checked = settings.smartGuides,
+                    onCheckedChange = { onToggleGuides() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Ink,
+                        checkedTrackColor = SignalOrange,
+                        uncheckedThumbColor = Ink.copy(alpha = 0.6f),
+                        uncheckedTrackColor = PaperDeep
+                    )
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
                 listOf(4f, 8f, 12f, 16f, 24f).forEach { size ->
                     ProfileChip(
                         label = "${size.toInt()} DP",

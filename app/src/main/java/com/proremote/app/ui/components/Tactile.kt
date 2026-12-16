@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.proremote.app.feedback.TactileFeedback
 import com.proremote.app.ui.theme.Cream
@@ -58,6 +59,9 @@ fun TactileSurface(
     hapticsEnabled: Boolean = true,
     enabled: Boolean = true,
     pressedScale: Float = 0.94f,
+    elevation: Dp = 8.dp,
+    bevelDepth: Float = 1f,
+    glossy: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -83,11 +87,17 @@ fun TactileSurface(
         ),
         label = "tactile-scale"
     )
-    val elevation by animateDpAsState(
-        targetValue = if (pressed) 2.dp else 8.dp,
+    val restingElevation = elevation.coerceIn(2.dp, 26.dp)
+    val animatedElevation by animateDpAsState(
+        targetValue = if (pressed) {
+            (restingElevation * 0.24f).coerceAtLeast(1.dp)
+        } else {
+            restingElevation
+        },
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 700f),
         label = "tactile-elevation"
     )
+    val bevel = bevelDepth.coerceIn(0.25f, 2.5f)
 
     Box(
         modifier = modifier
@@ -96,7 +106,7 @@ fun TactileSurface(
                 scaleY = scale
             }
             .shadow(
-                elevation = elevation,
+                elevation = animatedElevation,
                 shape = shape,
                 clip = false,
                 ambientColor = Color.Black.copy(alpha = 0.35f),
@@ -114,12 +124,12 @@ fun TactileSurface(
                 shape = shape
             )
             .border(
-                width = 1.dp,
+                width = (0.75f + bevel * 0.25f).dp,
                 brush = Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.38f),
+                        Color.White.copy(alpha = (0.26f + bevel * 0.12f).coerceAtMost(0.58f)),
                         Color.White.copy(alpha = 0.04f),
-                        Color.Black.copy(alpha = 0.30f)
+                        Color.Black.copy(alpha = (0.18f + bevel * 0.12f).coerceAtMost(0.48f))
                     )
                 ),
                 shape = shape
@@ -136,10 +146,10 @@ fun TactileSurface(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.14f),
+                        0f to Color.White.copy(alpha = if (glossy) 0.28f else 0.14f),
                         0.34f to Color.Transparent,
                         0.86f to Color.Black.copy(alpha = 0.08f),
-                        1f to Color.Black.copy(alpha = 0.18f)
+                        1f to Color.Black.copy(alpha = if (glossy) 0.24f else 0.18f)
                     )
                 )
         )
