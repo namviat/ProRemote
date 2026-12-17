@@ -7,14 +7,17 @@ ProRemote no longer ships with a pre-made remote. It opens on an empty dotted ha
 ## The experience
 
 - **Blank slate**: no starter remotes. The first launch is an empty canvas with one tactile create key.
+- **Inline naming**: tap the remote title in the header or the switcher face to rename it; names persist with the remote.
 - **Use Mode is locked**: buttons deliver rubber squish physics, layered depth shadows, dual-stage haptics and synthesized mechanical clicks. Quick mute is always available. Nothing can be accidentally edited.
 - **Watch-face switcher**: long-press the empty canvas in Use Mode to zoom the remote wall into a horizontal, haptic-detent carousel. Swipe between remotes, tap a face to open it, or tap **+ NEW REMOTE**.
 - **Per-remote chassis**: Matte Cream, Anodized Silver Aluminum, Soft-Touch Matte Black and Brushed Gunmetal finishes are stored with each remote.
 - **Studio Mode**: freeform snap-to-grid canvas with magnetic alignment guides, independent width/height resize, proportional resize, smooth rotation with 15°/45°/90° detents, duplicate, layer front/back and delete.
 - **Hardware shape library**: circle, squircle, capsule, rounded rectangle, wide bar, sculpted plus, chevron/wedge, arc segment, solid D-pad, ring D-pad, cross D-pad, vertical dual rocker and horizontal dual rocker.
+- **Pure blank primitives**: spawned keys contain no baked-in icon or label. Symbols and text are added as separate elements from the toolbar or the inspector.
+- **Direct element editing**: select a symbol or text element on the canvas to drag it, resize it, rotate it and change its color or size from a floating quick bar. The selected key's corner badge deletes the whole key.
 - **Unified two-tab inspector**:
-  - **STYLE** · primary/secondary labels, text size, bold/mono, offsets, rotation, searchable/categorized symbol library (including digits), body/ink colors, HEX/HSL editing, glossy accent, individual corner radii, edge crop, inner bevel and elevation.
-  - **IR SIGNAL** · live point-and-learn from USB-C OTG or 3.5 mm receivers, transmit-only diagnostics, NEC hex or raw microsecond entry, carrier frequency, instant test fire, brand quick-fill and per-direction signals for D-pads and rockers.
+  - **STYLE** · element strip, searchable/categorized symbol library, text content and size, typography, body/ink colors, HEX/HSL editing, glossy accent, individual corner radii, edge crop, inner bevel and elevation.
+  - **IR SIGNAL** · live capture from USB-C OTG or 3.5 mm receivers, plus one universal manual entry that auto-detects NEC hex, Pronto hex or raw microsecond timings, with per-direction signals for D-pads and rockers.
 - **Offline-first persistence**: profiles, chassis, button geometry, styles, signals and settings are serialized to AndroidX DataStore. No account or network is required.
 
 ## Architecture
