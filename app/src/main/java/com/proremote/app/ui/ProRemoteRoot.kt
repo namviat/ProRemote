@@ -229,7 +229,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                 settings = settings,
                 onSelectProfile = { viewModel.selectProfile(it) },
                 onCreateRemote = { viewModel.createRemote() },
-                onRenameProfile = { id, name -> viewModel.renameProfile(id, name) },
                 onDismiss = { viewModel.showSwitcher(false) }
             )
         }
@@ -315,7 +314,7 @@ private fun ProTopBar(
                         .border(1.dp, Ink.copy(alpha = 0.35f), CircleShape)
                 )
                 Spacer(Modifier.width(7.dp))
-                if (activeProfile != null) {
+                if (activeProfile != null && editMode) {
                     InlineName(
                         name = activeProfile.name,
                         onRename = onRename,
@@ -325,7 +324,7 @@ private fun ProTopBar(
                     )
                 } else {
                     Text(
-                        text = "NO REMOTE",
+                        text = activeProfile?.name ?: "NO REMOTE",
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

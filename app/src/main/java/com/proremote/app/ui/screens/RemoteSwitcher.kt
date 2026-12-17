@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,8 +45,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.RemoteProfile
-import com.proremote.app.ui.components.InlineName
 import com.proremote.app.ui.components.TactileSurface
+import com.proremote.app.ui.components.remoteButtonShape
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
@@ -64,7 +65,6 @@ fun RemoteSwitcherOverlay(
     settings: AppSettings,
     onSelectProfile: (String) -> Unit,
     onCreateRemote: () -> Unit,
-    onRenameProfile: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val initialPage = profiles.indexOfFirst { it.id == activeProfileId }.coerceAtLeast(0)
@@ -154,8 +154,7 @@ fun RemoteSwitcherOverlay(
                         WatchFaceCard(
                             profile = profiles[page],
                             active = profiles[page].id == activeProfileId,
-                            onClick = { onSelectProfile(profiles[page].id) },
-                            onRename = { name -> onRenameProfile(profiles[page].id, name) }
+                            onClick = { onSelectProfile(profiles[page].id) }
                         )
                     } else {
                         NewRemoteCard(
@@ -191,8 +190,7 @@ fun RemoteSwitcherOverlay(
 private fun WatchFaceCard(
     profile: RemoteProfile,
     active: Boolean,
-    onClick: () -> Unit,
-    onRename: (String) -> Unit
+    onClick: () -> Unit
 ) {
     val style = profile.chassis.style()
     Column(
@@ -220,12 +218,12 @@ private fun WatchFaceCard(
         )
 
         Spacer(Modifier.height(12.dp))
-        InlineName(
-            name = profile.name,
-            onRename = onRename,
-            textStyle = MaterialTheme.typography.titleLarge,
+        Text(
+            text = profile.name,
+            style = MaterialTheme.typography.titleLarge,
             color = style.ink,
-            modifier = Modifier.fillMaxWidth()
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -264,18 +262,27 @@ private fun MiniRemote(
     ) {
         val scale = min(maxWidth.value / 360f, maxHeight.value / 560f)
         profile.buttons.take(18).forEach { button ->
+            val shape = remoteButtonShape(button)
             Box(
                 modifier = Modifier
                     .offset(x = (button.x * scale).dp, y = (button.y * scale).dp)
                     .width((button.width * scale).coerceAtLeast(5f).dp)
                     .height((button.height * scale).coerceAtLeast(5f).dp)
-                    .clip(RoundedCornerShape((8f * scale).coerceAtLeast(2f).dp))
+                    .rotate(button.rotation)
+                    .clip(shape)
                     .background(Color(button.color))
-                    .border(
-                        0.6.dp,
-                        Color.White.copy(alpha = 0.24f),
-                        RoundedCornerShape((8f * scale).coerceAtLeast(2f).dp)
-                    )
+                    .border(0.6.dp, Color.White.copy(alpha = 0.24f), shape)
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.20f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.10f)
+                                )
+                            )
+                        )
+                    }
             )
         }
     }

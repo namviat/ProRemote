@@ -442,7 +442,8 @@ private fun CanvasButton(
                             onUpdateElement(button.id, element.id) {
                                 it.copy(rotation = ((it.rotation + delta) % 360f + 360f) % 360f)
                             }
-                        }
+                        },
+                        onDelete = { onDeleteElement(button.id, element.id) }
                     )
                 }
             }
@@ -665,7 +666,8 @@ private fun BoxScope.ElementOverlay(
     onSelect: () -> Unit,
     onMove: (Float, Float) -> Unit,
     onResize: (Float, Float) -> Unit,
-    onRotate: (Float) -> Unit
+    onRotate: (Float) -> Unit,
+    onDelete: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -725,6 +727,22 @@ private fun BoxScope.ElementOverlay(
                     text = "↻",
                     style = MaterialTheme.typography.labelSmall,
                     color = Ink
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 8.dp, y = (-8).dp)
+                    .size(18.dp)
+                    .background(Oxblood, CircleShape)
+                    .border(1.dp, Cream.copy(alpha = 0.7f), CircleShape)
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "×",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Cream
                 )
             }
         }

@@ -72,7 +72,7 @@ fun RemoteButtonView(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = shapeFor(button)
+    val shape = remoteButtonShape(button)
     val color = Color(button.color)
     val ink = Color(button.textColor)
     val primaryClick: () -> Unit = if (editMode) {
@@ -605,7 +605,7 @@ private fun DirectionHub(
     }
 }
 
-private fun shapeFor(button: RemoteButton): Shape {
+fun remoteButtonShape(button: RemoteButton): Shape {
     when (button.shape) {
         ButtonShape.SculptedPlus, ButtonShape.CrossDPad -> return PlusShape()
         ButtonShape.Chevron -> return ChevronShape()
