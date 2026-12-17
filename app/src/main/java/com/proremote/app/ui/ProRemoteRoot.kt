@@ -1,10 +1,5 @@
 package com.proremote.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -24,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -32,7 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,13 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
-import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.InlineName
 import com.proremote.app.ui.components.ProvideTactileFeedback
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
-import com.proremote.app.ui.screens.ButtonEditorSheet
+import com.proremote.app.ui.screens.ButtonInspector
 import com.proremote.app.ui.screens.HardwareSheet
 import com.proremote.app.ui.screens.ProfilesSheet
 import com.proremote.app.ui.screens.RemoteSwitcherOverlay
@@ -92,6 +90,8 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                 )
                 .safeDrawingPadding()
         ) {
+            var canvasSize by remember { mutableStateOf(0f to 0f) }
+
             Column(Modifier.fillMaxSize()) {
                 ProTopBar(
                     editMode = ui.editMode,
@@ -106,6 +106,8 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                         activeProfile?.id?.let { viewModel.renameProfile(it, name) }
                     }
                 )
+
+                val selectedButton = activeProfile?.buttons?.firstOrNull { it.id == ui.selectedButtonId }
 
                 StudioCanvas(
                     profile = activeProfile,
@@ -129,35 +131,51 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     },
                     onDeleteButton = { viewModel.deleteButton(it) },
                     onFire = { button, direction -> viewModel.fire(button, direction) },
+                    onCanvasSize = { width, height -> canvasSize = width to height },
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(if (ui.editMode) Modifier.fillMaxHeight(0.54f) else Modifier.weight(1f))
                         .padding(horizontal = 6.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .border(1.dp, Hairline.copy(alpha = 0.7f), RoundedCornerShape(26.dp))
                 )
 
-                AnimatedVisibility(
-                    visible = ui.editMode,
-                    enter = slideInVertically { it / 2 } + fadeIn(),
-                    exit = slideOutVertically { it / 2 } + fadeOut()
-                ) {
-                    StudioToolbar(
-                        settings = settings,
-                        selected = ui.selectedButtonId != null,
-                        onAddShape = { viewModel.addButton(it) },
-                        onToggleSnap = { viewModel.toggleSnap() },
-                        onToggleGuides = { viewModel.toggleSmartGuides() },
-                        onEditSelected = {
-                            ui.selectedButtonId?.let { viewModel.openButtonEditor(it) }
-                        },
-                        onDuplicateSelected = {
-                            ui.selectedButtonId?.let { viewModel.duplicateButton(it) }
-                        },
-                        onLayerSelected = { front ->
-                            ui.selectedButtonId?.let { viewModel.layerButton(it, front) }
-                        },
-                        onAddElement = { kind -> viewModel.addElement(kind) }
-                    )
+                if (ui.editMode) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (selectedButton != null) {
+                            ButtonInspector(
+                                button = selectedButton,
+                                learning = ui.learning,
+                                hardwareStatus = hardware,
+                                muted = settings.muted,
+                                hapticsEnabled = settings.hapticsEnabled,
+                                onDone = {
+                                    viewModel.closeButtonEditor()
+                                    viewModel.selectButton(null)
+                                },
+                                onSave = { button ->
+                                    activeProfile?.id?.let { viewModel.updateButtonDebounced(it, button) }
+                                },
+                                onDuplicate = { viewModel.duplicateButton(it) },
+                                onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
+                                onLearn = { viewModel.learnSignal() }
+                            )
+                        } else {
+                            StudioToolbar(
+                                settings = settings,
+                                onAddShape = {
+                                    viewModel.addButton(it, canvasSize.first, canvasSize.second)
+                                },
+                                onToggleSnap = { viewModel.toggleSnap() },
+                                onToggleGuides = { viewModel.toggleSmartGuides() }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -167,25 +185,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     .align(Alignment.BottomCenter)
                     .padding(16.dp)
             )
-        }
-
-        ui.editingButtonId?.let { id ->
-            activeProfile?.buttons?.firstOrNull { it.id == id }?.let { button ->
-                ButtonEditorSheet(
-                    button = button,
-                    learning = ui.learning,
-                    hardwareStatus = hardware,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onDismiss = { viewModel.closeButtonEditor() },
-                    onSave = { button ->
-                        activeProfile?.id?.let { viewModel.updateButtonDebounced(it, button) }
-                    },
-                    onDuplicate = { viewModel.duplicateButton(it) },
-                    onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
-                    onLearn = { viewModel.learnSignal() }
-                )
-            }
         }
 
         if (ui.showHardware) {
@@ -415,14 +414,9 @@ private fun TopIconKey(
 @Composable
 private fun StudioToolbar(
     settings: AppSettings,
-    selected: Boolean,
     onAddShape: (ButtonShape) -> Unit,
     onToggleSnap: () -> Unit,
-    onToggleGuides: () -> Unit,
-    onEditSelected: () -> Unit,
-    onDuplicateSelected: () -> Unit,
-    onLayerSelected: (Boolean) -> Unit,
-    onAddElement: (ElementKind) -> Unit
+    onToggleGuides: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -466,57 +460,6 @@ private fun StudioToolbar(
             hapticsEnabled = settings.hapticsEnabled,
             onClick = onToggleGuides
         )
-
-        if (selected) {
-            ToolbarKey(
-                label = "SYMBOL",
-                icon = "star",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onAddElement(ElementKind.Symbol) }
-            )
-            ToolbarKey(
-                label = "TEXT",
-                icon = "edit",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onAddElement(ElementKind.Text) }
-            )
-            ToolbarKey(
-                label = "EDIT",
-                icon = "edit",
-                selected = true,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = onEditSelected
-            )
-            ToolbarKey(
-                label = "DUP",
-                icon = "check",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = onDuplicateSelected
-            )
-            ToolbarKey(
-                label = "FRONT",
-                icon = "up",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onLayerSelected(true) }
-            )
-            ToolbarKey(
-                label = "BACK",
-                icon = "down",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onLayerSelected(false) }
-            )
-        }
     }
 }
 

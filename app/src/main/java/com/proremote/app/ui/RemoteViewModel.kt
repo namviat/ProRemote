@@ -199,18 +199,20 @@ class RemoteViewModel(
         }
     }
 
-    fun addButton(shape: ButtonShape) {
+    fun addButton(shape: ButtonShape, canvasWidth: Float = 360f, canvasHeight: Float = 560f) {
         val id = UUID.randomUUID().toString()
         mutateActive { profile ->
             val index = profile.buttons.size
-            val column = index % 4
-            val row = index / 4
+            val column = index % 3
+            val row = index / 3
+            val maxX = (canvasWidth - shape.defaultWidth - 12f).coerceAtLeast(8f)
+            val maxY = (canvasHeight - shape.defaultHeight - 12f).coerceAtLeast(8f)
             profile.copy(
                 buttons = profile.buttons + RemoteButton(
                     id = id,
                     shape = shape,
-                    x = (20f + column * 78f).coerceAtMost(260f),
-                    y = (20f + row * 96f).coerceAtMost(440f),
+                    x = (12f + column * 82f).coerceAtMost(maxX),
+                    y = (12f + row * 92f).coerceAtMost(maxY),
                     width = shape.defaultWidth,
                     height = shape.defaultHeight,
                     color = when (index % 3) {
