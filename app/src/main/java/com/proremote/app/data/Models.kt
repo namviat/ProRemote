@@ -106,11 +106,32 @@ data class IrSignal(
 }
 
 @Serializable
+enum class ElementKind {
+    Symbol,
+    Text
+}
+
+@Serializable
+data class ButtonElement(
+    val id: String,
+    val kind: ElementKind,
+    val content: String = "",
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val width: Float = 44f,
+    val height: Float = 28f,
+    val rotation: Float = 0f,
+    val color: Int? = null,
+    val textSize: Float = 12f,
+    val bold: Boolean = true
+)
+
+@Serializable
 data class RemoteButton(
     val id: String,
-    val label: String = "BUTTON",
+    val label: String = "",
     val secondaryLabel: String = "",
-    val icon: String = "power",
+    val icon: String = "",
     val shape: ButtonShape = ButtonShape.Squircle,
     val x: Float = 24f,
     val y: Float = 24f,
@@ -130,9 +151,12 @@ data class RemoteButton(
     val textOffsetX: Float = 0f,
     val textOffsetY: Float = 0f,
     val textRotation: Float = 0f,
+    val elements: List<ButtonElement> = emptyList(),
     val signal: IrSignal? = null,
     val dpadSignals: Map<String, IrSignal> = emptyMap()
 ) {
+    fun element(id: String): ButtonElement? = elements.firstOrNull { it.id == id }
+
     fun signalFor(direction: String): IrSignal? {
         if (direction == DPadDirection.Ok) return signal ?: dpadSignals[DPadDirection.Ok]
         return dpadSignals[direction] ?: signal

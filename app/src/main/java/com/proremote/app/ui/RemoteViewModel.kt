@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.proremote.app.AppContainer
 import com.proremote.app.data.AppSettings
+import com.proremote.app.data.ButtonElement
 import com.proremote.app.data.ButtonShape
 import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.DPadDirection
+import com.proremote.app.data.ElementKind
 import com.proremote.app.data.IrSignal
 import com.proremote.app.data.OutputPreference
 import com.proremote.app.data.ProfileRepository
@@ -41,6 +43,7 @@ data class UiMessage(val id: Long, val text: String)
 data class EditorUiState(
     val editMode: Boolean = false,
     val selectedButtonId: String? = null,
+    val selectedElementId: String? = null,
     val editingButtonId: String? = null,
     val showProfiles: Boolean = false,
     val showHardware: Boolean = false,
@@ -106,13 +109,18 @@ class RemoteViewModel(
             it.copy(
                 editMode = enabled,
                 selectedButtonId = if (enabled) it.selectedButtonId else null,
+                selectedElementId = if (enabled) it.selectedElementId else null,
                 showSwitcher = if (enabled) false else it.showSwitcher
             )
         }
     }
 
     fun selectButton(id: String?) {
-        _ui.update { it.copy(selectedButtonId = id) }
+        _ui.update { it.copy(selectedButtonId = id, selectedElementId = null) }
+    }
+
+    fun selectElement(id: String?) {
+        _ui.update { it.copy(selectedElementId = id) }
     }
 
     fun openButtonEditor(id: String) {
@@ -160,6 +168,7 @@ class RemoteViewModel(
                 showSwitcher = false,
                 showProfiles = false,
                 selectedButtonId = null,
+                selectedElementId = null,
                 editingButtonId = null
             )
         }
@@ -198,8 +207,6 @@ class RemoteViewModel(
             profile.copy(
                 buttons = profile.buttons + RemoteButton(
                     id = id,
-                    label = shape.name.uppercase().replace("_", " "),
-                    icon = defaultIcon(shape),
                     shape = shape,
                     x = (20f + column * 78f).coerceAtMost(260f),
                     y = (20f + row * 96f).coerceAtMost(440f),
@@ -214,17 +221,59 @@ class RemoteViewModel(
                 )
             )
         }
-        _ui.update { it.copy(selectedButtonId = id, editingButtonId = id) }
+        _ui.update { it.copy(selectedButtonId = id, selectedElementId = null, editingButtonId = null) }
     }
 
-    private fun defaultIcon(shape: ButtonShape): String = when (shape) {
-        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad, ButtonShape.ArcSegment -> "dpad"
-        ButtonShape.VerticalRocker -> "volume"
-        ButtonShape.HorizontalPill, ButtonShape.CapsulePill -> "source"
-        ButtonShape.WideBar, ButtonShape.RoundedRectangle -> "menu"
-        ButtonShape.SculptedPlus -> "ok"
-        ButtonShape.Chevron -> "up"
-        else -> "power"
+    fun addElement(kind: ElementKind) {
+        val buttonId = _ui.value.selectedButtonId ?: return
+        val button = store.value.activeProfile?.buttons?.firstOrNull { it.id == buttonId } ?: return
+        val element = ButtonElement(
+            id = UUID.randomUUID().toString(),
+            kind = kind,
+            content = if (kind == ElementKind.Symbol) "power" else "TEXT",
+            x = 0f,
+            y = 0f,
+            width = if (kind == ElementKind.Text) 62f else 38f,
+            height = if (kind == ElementKind.Text) 24f else 38f,
+            textSize = button.textSize.coerceAtLeast(9f)
+        )
+        updateButton(button.copy(elements = button.elements + element))
+        _ui.update { it.copy(selectedElementId = element.id) }
+    }
+
+    fun updateElement(buttonId: String, elementId: String, transform: (ButtonElement) -> ButtonElement) {
+        mutateActive { profile ->
+            profile.copy(
+                buttons = profile.buttons.map { button ->
+                    if (button.id != buttonId) {
+                        button
+                    } else {
+                        button.copy(
+                            elements = button.elements.map {
+                                if (it.id == elementId) transform(it) else it
+                            }
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun deleteElement(buttonId: String, elementId: String) {
+        mutateActive { profile ->
+            profile.copy(
+                buttons = profile.buttons.map { button ->
+                    if (button.id != buttonId) {
+                        button
+                    } else {
+                        button.copy(elements = button.elements.filterNot { it.id == elementId })
+                    }
+                }
+            )
+        }
+        _ui.update {
+            if (it.selectedElementId == elementId) it.copy(selectedElementId = null) else it
+        }
     }
 
     fun updateButton(button: RemoteButton) {
@@ -275,13 +324,13 @@ class RemoteViewModel(
                 id = copyId,
                 x = (source.x + 16f).coerceAtMost(300f),
                 y = (source.y + 16f).coerceAtMost(460f),
-                label = source.label
+                elements = source.elements.map { it.copy(id = UUID.randomUUID().toString()) }
             )
             val next = profile.buttons.toMutableList()
             next.add(index + 1, copy)
             profile.copy(buttons = next)
         }
-        _ui.update { it.copy(selectedButtonId = copyId, editingButtonId = copyId) }
+        _ui.update { it.copy(selectedButtonId = copyId, selectedElementId = null, editingButtonId = copyId) }
     }
 
     fun layerButton(id: String, toFront: Boolean) {
@@ -301,7 +350,8 @@ class RemoteViewModel(
         _ui.update {
             it.copy(
                 editingButtonId = if (it.editingButtonId == id) null else it.editingButtonId,
-                selectedButtonId = if (it.selectedButtonId == id) null else it.selectedButtonId
+                selectedButtonId = if (it.selectedButtonId == id) null else it.selectedButtonId,
+                selectedElementId = if (it.selectedButtonId == id) null else it.selectedElementId
             )
         }
     }
@@ -316,6 +366,7 @@ class RemoteViewModel(
                 showSwitcher = false,
                 editMode = false,
                 selectedButtonId = null,
+                selectedElementId = null,
                 editingButtonId = null
             )
         }

@@ -110,11 +110,6 @@ fun ProfilesSheet(
                 verticalAlignment = Alignment.Top
             ) {
                 Column {
-                    Text(
-                        text = "REMOTE WALL",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Ink.copy(alpha = 0.5f)
-                    )
                     Text("PROFILES", style = MaterialTheme.typography.headlineLarge)
                 }
                 ProfileChip("CLOSE", false, onDismiss)
@@ -168,15 +163,6 @@ fun ProfilesSheet(
 
             Spacer(Modifier.height(18.dp))
 
-            if (profiles.isEmpty()) {
-                Text(
-                    text = "NO REMOTES YET · NAME ONE ABOVE AND TAP THE ORANGE KEY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Ink.copy(alpha = 0.45f),
-                    modifier = Modifier.padding(bottom = 14.dp)
-                )
-            }
-
             profiles.forEachIndexed { index, profile ->
                 val active = profile.id == activeProfileId
                 Column(
@@ -228,11 +214,6 @@ fun ProfilesSheet(
                                     color = Ink
                                 )
                             }
-                            Text(
-                                text = "${profile.buttons.size} buttons · ${if (active) "ACTIVE" else "STANDBY"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Ink.copy(alpha = 0.45f)
-                            )
                         }
                         if (active) {
                             Box(
@@ -284,38 +265,23 @@ fun ProfilesSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     ChassisFinish.entries.forEach { finish ->
                         val finishStyle = finish.style()
                         val selected = activeProfile.chassis == finish
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(if (selected) Ink else Paper)
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(finishStyle.shell)
                                 .border(
-                                    1.dp,
-                                    if (selected) Ink else Hairline,
-                                    RoundedCornerShape(percent = 50)
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) SignalOrange else finishStyle.shellEdge,
+                                    shape = CircleShape
                                 )
                                 .clickable { onChassis(finish) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(13.dp)
-                                    .clip(CircleShape)
-                                    .background(finishStyle.shell)
-                                    .border(1.dp, finishStyle.shellEdge, CircleShape)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = finishStyle.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) Cream else Ink
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -396,13 +362,6 @@ fun ProfilesSheet(
                     ) { onGridSize(size) }
                 }
             }
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "PROREMOTE STUDIO 1.0 · OFFLINE FIRST · com.proremote.app",
-                style = MaterialTheme.typography.labelSmall,
-                color = Ink.copy(alpha = 0.4f)
-            )
         }
     }
 }

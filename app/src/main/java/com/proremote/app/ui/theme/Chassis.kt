@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import com.proremote.app.data.ChassisFinish
 
 data class ChassisStyle(
-    val label: String,
     val top: Color,
     val bottom: Color,
     val shell: Color,
@@ -16,7 +15,6 @@ data class ChassisStyle(
 
 fun ChassisFinish.style(): ChassisStyle = when (this) {
     ChassisFinish.MatteCream -> ChassisStyle(
-        label = "MATTE CREAM",
         top = Paper,
         bottom = PaperDeep,
         shell = Color(0xFFF2EDE3),
@@ -27,7 +25,6 @@ fun ChassisFinish.style(): ChassisStyle = when (this) {
     )
 
     ChassisFinish.AnodizedSilver -> ChassisStyle(
-        label = "ANODIZED SILVER",
         top = Color(0xFFD9DBD8),
         bottom = Color(0xFFBFC2BE),
         shell = Color(0xFFE3E4E1),
@@ -38,7 +35,6 @@ fun ChassisFinish.style(): ChassisStyle = when (this) {
     )
 
     ChassisFinish.SoftTouchBlack -> ChassisStyle(
-        label = "SOFT-TOUCH BLACK",
         top = Color(0xFF2C2C29),
         bottom = Color(0xFF181816),
         shell = Color(0xFF242421),
@@ -49,7 +45,6 @@ fun ChassisFinish.style(): ChassisStyle = when (this) {
     )
 
     ChassisFinish.BrushedGunmetal -> ChassisStyle(
-        label = "BRUSHED GUNMETAL",
         top = Color(0xFF4C4E4C),
         bottom = Color(0xFF2B2D2C),
         shell = Color(0xFF3A3C3B),

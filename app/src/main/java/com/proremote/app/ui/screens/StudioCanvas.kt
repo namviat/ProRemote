@@ -3,6 +3,7 @@ package com.proremote.app.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -46,7 +48,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.proremote.app.data.AppSettings
+import com.proremote.app.data.ButtonElement
 import com.proremote.app.data.ChassisFinish
+import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.RemoteButtonView
@@ -55,6 +59,7 @@ import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.ChassisStyle
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Ink
+import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
@@ -74,13 +79,18 @@ fun StudioCanvas(
     settings: AppSettings,
     editMode: Boolean,
     selectedButtonId: String?,
+    selectedElementId: String?,
     onCreateRemote: () -> Unit,
     onOpenSwitcher: () -> Unit,
     onSelect: (String?) -> Unit,
+    onSelectElement: (String?) -> Unit,
     onOpenEditor: (String) -> Unit,
     onMove: (String, Float, Float) -> Unit,
     onResize: (String, Float, Float) -> Unit,
     onRotate: (String, Float) -> Unit,
+    onUpdateElement: (String, String, (ButtonElement) -> ButtonElement) -> Unit,
+    onDeleteElement: (String, String) -> Unit,
+    onDeleteButton: (String) -> Unit,
     onFire: (RemoteButton, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -121,33 +131,10 @@ fun StudioCanvas(
 
             if (profile == null) {
                 EmptyStart(
-                    chassisStyle = chassisStyle,
                     settings = settings,
-                    editMode = editMode,
                     onCreateRemote = onCreateRemote,
                     modifier = Modifier.align(Alignment.Center)
                 )
-            } else if (buttons.isEmpty()) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = if (editMode) "BLANK HARDWARE CANVAS" else "EMPTY REMOTE",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = chassisStyle.ink.copy(alpha = 0.72f)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (editMode) {
-                            "SPAWN A PRIMITIVE FROM THE TOOLBAR"
-                        } else {
-                            "LONG-PRESS THE GRID FOR THE REMOTE SWITCHER"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = chassisStyle.mutedInk
-                    )
-                }
             }
 
             buttons.forEach { button ->
@@ -156,14 +143,19 @@ fun StudioCanvas(
                     settings = settings,
                     editMode = editMode,
                     selected = button.id == selectedButtonId,
+                    selectedElementId = selectedElementId,
                     canvasWidthDp = canvasWidthDp,
                     canvasHeightDp = canvasHeightDp,
                     allButtons = buttons,
                     onSelect = { onSelect(button.id) },
+                    onSelectElement = onSelectElement,
                     onOpenEditor = { onOpenEditor(button.id) },
                     onMove = onMove,
                     onResize = onResize,
                     onRotate = onRotate,
+                    onUpdateElement = onUpdateElement,
+                    onDeleteElement = onDeleteElement,
+                    onDeleteButton = onDeleteButton,
                     onGuides = { guides = it },
                     onFire = onFire
                 )
@@ -205,62 +197,39 @@ fun StudioCanvas(
 
 @Composable
 private fun EmptyStart(
-    chassisStyle: ChassisStyle,
     settings: AppSettings,
-    editMode: Boolean,
     onCreateRemote: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    TactileSurface(
+        modifier = modifier
+            .width(214.dp)
+            .height(62.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = SignalOrange,
+        muted = settings.muted,
+        hapticsEnabled = settings.hapticsEnabled,
+        pressedScale = 0.95f,
+        onClick = onCreateRemote
     ) {
-        Text(
-            text = "NO REMOTES ON THE WALL",
-            style = MaterialTheme.typography.labelMedium,
-            color = chassisStyle.mutedInk
-        )
-        Spacer(Modifier.height(12.dp))
-        TactileSurface(
-            modifier = Modifier
-                .width(214.dp)
-                .height(62.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = SignalOrange,
-            muted = settings.muted,
-            hapticsEnabled = settings.hapticsEnabled,
-            pressedScale = 0.95f,
-            onClick = onCreateRemote
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = remoteIcon("plus"),
-                    contentDescription = null,
-                    tint = Ink,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "CREATE REMOTE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Ink
-                )
-            }
+            Icon(
+                imageVector = remoteIcon("plus"),
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "CREATE REMOTE",
+                style = MaterialTheme.typography.labelLarge,
+                color = Ink
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = if (editMode) {
-                "OR OPEN A REMOTE FROM THE REMOTE WALL"
-            } else {
-                "LONG-PRESS THE GRID FOR THE WATCH-STYLE SWITCHER"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = chassisStyle.mutedInk
-        )
     }
 }
 
@@ -270,14 +239,19 @@ private fun CanvasButton(
     settings: AppSettings,
     editMode: Boolean,
     selected: Boolean,
+    selectedElementId: String?,
     canvasWidthDp: Float,
     canvasHeightDp: Float,
     allButtons: List<RemoteButton>,
     onSelect: () -> Unit,
+    onSelectElement: (String?) -> Unit,
     onOpenEditor: () -> Unit,
     onMove: (String, Float, Float) -> Unit,
     onResize: (String, Float, Float) -> Unit,
     onRotate: (String, Float) -> Unit,
+    onUpdateElement: (String, String, (ButtonElement) -> ButtonElement) -> Unit,
+    onDeleteElement: (String, String) -> Unit,
+    onDeleteButton: (String) -> Unit,
     onGuides: (List<AlignmentGuide>) -> Unit,
     onFire: (RemoteButton, String) -> Unit
 ) {
@@ -297,6 +271,7 @@ private fun CanvasButton(
     val displayWidthPx = (baseWidthPx + resizeOffset.x).coerceAtLeast(with(density) { 40.dp.toPx() })
     val displayHeightPx = (baseHeightPx + resizeOffset.y).coerceAtLeast(with(density) { 40.dp.toPx() })
     val displayRotation = if (rotating) liveRotation else button.rotation
+    val selectedElement = button.elements.firstOrNull { it.id == selectedElementId }
 
     val grid = settings.gridSizeDp
 
@@ -419,24 +394,57 @@ private fun CanvasButton(
             .zIndex(if (selected) 3f else 1f)
             .then(selectionModifier)
     ) {
-        RemoteButtonView(
-            button = button,
-            muted = settings.muted,
-            hapticsEnabled = settings.hapticsEnabled,
-            editMode = editMode,
-            selected = selected,
-            onFire = { direction -> onFire(button, direction) },
-            onSelect = {
-                if (editMode) {
-                    onSelect()
-                    onOpenEditor()
-                }
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(dragModifier)
                 .rotate(displayRotation)
-        )
+        ) {
+            RemoteButtonView(
+                button = button,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                editMode = editMode,
+                selected = selected,
+                onFire = { direction -> onFire(button, direction) },
+                onSelect = {
+                    if (editMode) {
+                        if (selected) onOpenEditor() else onSelect()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(dragModifier)
+            )
+
+            if (editMode && selected) {
+                button.elements.forEach { element ->
+                    ElementOverlay(
+                        element = element,
+                        selected = element.id == selectedElementId,
+                        density = densityValue,
+                        onSelect = { onSelectElement(element.id) },
+                        onMove = { dx, dy ->
+                            onUpdateElement(button.id, element.id) {
+                                it.copy(x = snap(it.x + dx), y = snap(it.y + dy))
+                            }
+                        },
+                        onResize = { dw, dh ->
+                            onUpdateElement(button.id, element.id) {
+                                it.copy(
+                                    width = (it.width + dw).coerceIn(12f, 320f),
+                                    height = (it.height + dh).coerceIn(12f, 320f)
+                                )
+                            }
+                        },
+                        onRotate = { delta ->
+                            onUpdateElement(button.id, element.id) {
+                                it.copy(rotation = ((it.rotation + delta) % 360f + 360f) % 360f)
+                            }
+                        }
+                    )
+                }
+            }
+        }
 
         if (editMode && selected) {
             ResizeGrip(
@@ -551,6 +559,171 @@ private fun CanvasButton(
                     ).toFloat() + 90f
                     liveRotation = snapAngle(angle)
                 }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-11).dp, y = (-11).dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Oxblood)
+                    .border(1.dp, Cream.copy(alpha = 0.7f), CircleShape)
+                    .clickable { onDeleteButton(button.id) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "×",
+                    color = Cream,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+
+            if (selectedElement != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-64).dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Ink)
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf(Cream, SignalOrange, Mustard).forEach { color ->
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(1.dp, Cream.copy(alpha = 0.35f), CircleShape)
+                                .clickable {
+                                    onUpdateElement(button.id, selectedElement.id) {
+                                        it.copy(color = color.toArgb())
+                                    }
+                                }
+                        )
+                    }
+                    QuickKey("A−") {
+                        onUpdateElement(button.id, selectedElement.id) {
+                            if (it.kind == ElementKind.Text) {
+                                it.copy(textSize = (it.textSize - 1f).coerceAtLeast(5f))
+                            } else {
+                                it.copy(
+                                    width = (it.width - 4f).coerceAtLeast(12f),
+                                    height = (it.height - 4f).coerceAtLeast(12f)
+                                )
+                            }
+                        }
+                    }
+                    QuickKey("A+") {
+                        onUpdateElement(button.id, selectedElement.id) {
+                            if (it.kind == ElementKind.Text) {
+                                it.copy(textSize = (it.textSize + 1f).coerceAtMost(48f))
+                            } else {
+                                it.copy(
+                                    width = (it.width + 4f).coerceAtMost(320f),
+                                    height = (it.height + 4f).coerceAtMost(320f)
+                                )
+                            }
+                        }
+                    }
+                    QuickKey("×") {
+                        onDeleteElement(button.id, selectedElement.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickKey(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(Cream.copy(alpha = 0.14f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Cream
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.ElementOverlay(
+    element: ButtonElement,
+    selected: Boolean,
+    density: Float,
+    onSelect: () -> Unit,
+    onMove: (Float, Float) -> Unit,
+    onResize: (Float, Float) -> Unit,
+    onRotate: (Float) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .offset(x = element.x.dp, y = element.y.dp)
+            .size(
+                width = element.width.coerceIn(12f, 320f).dp,
+                height = element.height.coerceIn(12f, 320f).dp
+            )
+            .rotate(element.rotation)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) SignalOrange else SignalOrange.copy(alpha = 0.34f),
+                shape = RoundedCornerShape(7.dp)
+            )
+            .pointerInput(element.id) {
+                detectTapGestures { onSelect() }
+            }
+            .pointerInput(element.id) {
+                detectDragGestures(onDragStart = { onSelect() }) { change, amount ->
+                    change.consume()
+                    onMove(amount.x / density, amount.y / density)
+                }
+            }
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 7.dp, y = 7.dp)
+                    .size(14.dp)
+                    .background(SignalOrange, RoundedCornerShape(4.dp))
+                    .border(1.dp, Ink.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .pointerInput(element.id) {
+                        detectDragGestures { change, amount ->
+                            change.consume()
+                            onResize(amount.x / density, amount.y / density)
+                        }
+                    }
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-22).dp)
+                    .size(18.dp)
+                    .background(PaperLight, CircleShape)
+                    .border(1.5.dp, SignalOrange, CircleShape)
+                    .pointerInput(element.id) {
+                        detectDragGestures { change, amount ->
+                            change.consume()
+                            onRotate((amount.x - amount.y) * 1.2f)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "↻",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink
+                )
             }
         }
     }

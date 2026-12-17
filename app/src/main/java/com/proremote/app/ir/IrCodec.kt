@@ -2,6 +2,7 @@ package com.proremote.app.ir
 
 import com.proremote.app.data.IrSignal
 import com.proremote.app.data.SignalSource
+import kotlin.math.roundToInt
 
 sealed interface IrParseResult {
     data class Success(val signal: IrSignal) : IrParseResult
@@ -65,6 +66,56 @@ object IrCodec {
                 pattern = pattern,
                 source = SignalSource.ManualRaw,
                 label = "RAW ${pattern.size} pulses"
+            )
+        )
+    }
+
+    fun parseAny(input: String, frequencyHz: Int = DefaultCarrierHz): IrParseResult {
+        val text = input.trim()
+        if (text.isEmpty()) {
+            return IrParseResult.Error("Paste a NEC hex, Pronto hex or raw microsecond pattern.")
+        }
+        val tokens = text.split(Regex("[,\\s;]+")).filter { it.isNotBlank() }
+        val hexTokens = tokens.all { it.matches(Regex("^[0-9A-Fa-f]{4}$")) }
+        if (tokens.size >= 4 && hexTokens && tokens.first().equals("0000", ignoreCase = true)) {
+            return parsePronto(tokens, frequencyHz)
+        }
+        val numeric = tokens.mapNotNull { it.toIntOrNull() }
+        val looksRaw = tokens.size >= 2 && numeric.size == tokens.size &&
+            (text.contains(",") || tokens.size >= 4 || numeric.any { it > 0xFFFF })
+        if (looksRaw) return parseRaw(text, frequencyHz)
+        return parseHex(text, frequencyHz)
+    }
+
+    fun parsePronto(tokens: List<String>, fallbackFrequencyHz: Int): IrParseResult {
+        if (tokens.size < 4 || !tokens[0].equals("0000", ignoreCase = true)) {
+            return IrParseResult.Error("Pronto hex must start with 0000.")
+        }
+        val frequencyWord = tokens[1].toIntOrNull(16)
+            ?: return IrParseResult.Error("Invalid Pronto frequency word.")
+        val pairCount = tokens[2].toIntOrNull(16)
+            ?: return IrParseResult.Error("Invalid Pronto burst count.")
+        val burst = tokens.drop(3)
+        if (pairCount <= 0 || burst.size < pairCount * 2) {
+            return IrParseResult.Error("Pronto code is missing burst pairs.")
+        }
+        val unit = 0.241246f
+        val frequency = if (frequencyWord == 0) {
+            fallbackFrequencyHz
+        } else {
+            (1_000_000f / (frequencyWord * unit)).roundToInt()
+        }.coerceIn(15_000, 60_000)
+        val pattern = burst.take(pairCount * 2).map {
+            val value = it.toIntOrNull(16)
+                ?: return IrParseResult.Error("Invalid Pronto burst value.")
+            (value * unit).roundToInt().coerceIn(1, 200_000)
+        }
+        return IrParseResult.Success(
+            IrSignal(
+                frequencyHz = frequency,
+                pattern = pattern,
+                source = SignalSource.ManualRaw,
+                label = "PRONTO ${pattern.size} pulses"
             )
         )
     }

@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
+import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteProfile
+import com.proremote.app.ui.components.InlineName
 import com.proremote.app.ui.components.ProvideTactileFeedback
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
@@ -99,7 +101,10 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onMode = { viewModel.setEditMode(it) },
                     onMute = { viewModel.toggleMuted() },
                     onProfiles = { viewModel.showProfiles(true) },
-                    onHardware = { viewModel.showHardware(true) }
+                    onHardware = { viewModel.showHardware(true) },
+                    onRename = { name ->
+                        activeProfile?.id?.let { viewModel.renameProfile(it, name) }
+                    }
                 )
 
                 StudioCanvas(
@@ -107,13 +112,22 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     settings = settings,
                     editMode = ui.editMode,
                     selectedButtonId = ui.selectedButtonId,
+                    selectedElementId = ui.selectedElementId,
                     onCreateRemote = { viewModel.createRemote() },
                     onOpenSwitcher = { viewModel.showSwitcher(true) },
                     onSelect = { viewModel.selectButton(it) },
+                    onSelectElement = { viewModel.selectElement(it) },
                     onOpenEditor = { viewModel.openButtonEditor(it) },
                     onMove = { id, x, y -> viewModel.moveButton(id, x, y) },
                     onResize = { id, width, height -> viewModel.resizeButton(id, width, height) },
                     onRotate = { id, rotation -> viewModel.rotateButton(id, rotation) },
+                    onUpdateElement = { buttonId, elementId, transform ->
+                        viewModel.updateElement(buttonId, elementId, transform)
+                    },
+                    onDeleteElement = { buttonId, elementId ->
+                        viewModel.deleteElement(buttonId, elementId)
+                    },
+                    onDeleteButton = { viewModel.deleteButton(it) },
                     onFire = { button, direction -> viewModel.fire(button, direction) },
                     modifier = Modifier
                         .weight(1f)
@@ -142,9 +156,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                         onLayerSelected = { front ->
                             ui.selectedButtonId?.let { viewModel.layerButton(it, front) }
                         },
-                        onDeleteSelected = {
-                            ui.selectedButtonId?.let { viewModel.deleteButton(it) }
-                        }
+                        onAddElement = { kind -> viewModel.addElement(kind) }
                     )
                 }
             }
@@ -170,7 +182,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onDelete = { viewModel.deleteButton(it) },
                     onDuplicate = { viewModel.duplicateButton(it) },
                     onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
-                    onTestFire = { viewModel.testFire(it) },
                     onLearn = { viewModel.learnSignal() }
                 )
             }
@@ -219,6 +230,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                 settings = settings,
                 onSelectProfile = { viewModel.selectProfile(it) },
                 onCreateRemote = { viewModel.createRemote() },
+                onRenameProfile = { id, name -> viewModel.renameProfile(id, name) },
                 onDismiss = { viewModel.showSwitcher(false) }
             )
         }
@@ -234,7 +246,8 @@ private fun ProTopBar(
     onMode: (Boolean) -> Unit,
     onMute: () -> Unit,
     onProfiles: () -> Unit,
-    onHardware: () -> Unit
+    onHardware: () -> Unit,
+    onRename: (String) -> Unit
 ) {
     val chassisStyle = activeProfile?.chassis?.style()
     Column(
@@ -303,18 +316,23 @@ private fun ProTopBar(
                         .border(1.dp, Ink.copy(alpha = 0.35f), CircleShape)
                 )
                 Spacer(Modifier.width(7.dp))
-                Text(
-                    text = activeProfile?.name ?: "NO REMOTE",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = activeProfile?.let { "${it.buttons.size} KEYS" } ?: "WALL EMPTY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Ink.copy(alpha = 0.45f)
-                )
+                if (activeProfile != null) {
+                    InlineName(
+                        name = activeProfile.name,
+                        onRename = onRename,
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        color = Ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Text(
+                        text = "NO REMOTE",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     imageVector = remoteIcon("dropdown"),
@@ -404,7 +422,7 @@ private fun StudioToolbar(
     onEditSelected: () -> Unit,
     onDuplicateSelected: () -> Unit,
     onLayerSelected: (Boolean) -> Unit,
-    onDeleteSelected: () -> Unit
+    onAddElement: (ElementKind) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -414,11 +432,6 @@ private fun StudioToolbar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "SPAWN",
-            style = MaterialTheme.typography.labelSmall,
-            color = Ink.copy(alpha = 0.45f)
-        )
         ButtonShape.entries.forEach { shape ->
             ToolbarKey(
                 label = shapeToolbarLabel(shape),
@@ -438,7 +451,7 @@ private fun StudioToolbar(
         )
 
         ToolbarKey(
-            label = if (settings.snapToGrid) "SNAP ON" else "SNAP OFF",
+            label = null,
             icon = "grid",
             selected = settings.snapToGrid,
             muted = settings.muted,
@@ -446,7 +459,7 @@ private fun StudioToolbar(
             onClick = onToggleSnap
         )
         ToolbarKey(
-            label = if (settings.smartGuides) "GUIDES ON" else "GUIDES OFF",
+            label = null,
             icon = "drag",
             selected = settings.smartGuides,
             muted = settings.muted,
@@ -455,6 +468,22 @@ private fun StudioToolbar(
         )
 
         if (selected) {
+            ToolbarKey(
+                label = "SYMBOL",
+                icon = "star",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = { onAddElement(ElementKind.Symbol) }
+            )
+            ToolbarKey(
+                label = "TEXT",
+                icon = "edit",
+                selected = false,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = { onAddElement(ElementKind.Text) }
+            )
             ToolbarKey(
                 label = "EDIT",
                 icon = "edit",
@@ -487,21 +516,13 @@ private fun StudioToolbar(
                 hapticsEnabled = settings.hapticsEnabled,
                 onClick = { onLayerSelected(false) }
             )
-            ToolbarKey(
-                label = "DELETE",
-                icon = "delete",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = onDeleteSelected
-            )
         }
     }
 }
 
 @Composable
 private fun ToolbarKey(
-    label: String,
+    label: String?,
     icon: String,
     selected: Boolean,
     muted: Boolean,
@@ -520,22 +541,24 @@ private fun ToolbarKey(
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 11.dp),
+                .padding(horizontal = if (label == null) 12.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = remoteIcon(icon),
-                contentDescription = null,
+                contentDescription = label,
                 tint = Ink,
                 modifier = Modifier.size(15.dp)
             )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Ink,
-                maxLines = 1
-            )
+            if (label != null) {
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

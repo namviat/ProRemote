@@ -51,8 +51,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.proremote.app.data.ButtonElement
 import com.proremote.app.data.ButtonShape
 import com.proremote.app.data.DPadDirection
+import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.ui.theme.SignalOrange
 import kotlin.math.min
@@ -118,6 +120,14 @@ fun RemoteButtonView(
                 )
                 else -> StandardButtonContent(button, ink)
             }
+
+            button.elements.forEach { element ->
+                ButtonElementView(
+                    element = element,
+                    fallbackInk = ink,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
         }
 
         if (editMode && selected) {
@@ -148,8 +158,8 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
             ButtonShape.CapsulePill,
             ButtonShape.RoundedRectangle
         )
-        val showLabel = maxHeight > 48.dp
-        val symbol = remoteSymbol(button.icon)
+        val symbol = if (button.icon.isBlank()) null else remoteSymbol(button.icon)
+        val hasLabel = button.label.isNotBlank() || button.secondaryLabel.isNotBlank()
         val textStyle = MaterialTheme.typography.labelSmall.copy(
             fontSize = button.textSize.sp,
             fontWeight = if (button.textBold) FontWeight.Bold else FontWeight.Normal,
@@ -160,16 +170,15 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
             LabelBlock(button, textStyle, ink)
         }
 
-        if (button.icon == "text") {
-            labelBlock()
-        } else if (wide) {
-            Row(
+        when {
+            button.icon == "text" -> labelBlock()
+            symbol != null && hasLabel && wide -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 SymbolMark(
                     symbol = symbol,
-                    glyph = symbol?.glyph,
+                    glyph = symbol.glyph,
                     ink = ink,
                     size = iconSize.coerceAtMost(24.dp),
                     contentDescription = button.label
@@ -177,20 +186,66 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
                 Spacer(Modifier.width(7.dp))
                 labelBlock()
             }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            symbol != null && hasLabel -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SymbolMark(
                     symbol = symbol,
-                    glyph = symbol?.glyph,
+                    glyph = symbol.glyph,
                     ink = ink,
                     size = iconSize,
                     contentDescription = button.label
                 )
-                if (showLabel) {
-                    Spacer(Modifier.height(3.dp))
-                    labelBlock()
-                }
+                Spacer(Modifier.height(3.dp))
+                labelBlock()
             }
+            symbol != null -> SymbolMark(
+                symbol = symbol,
+                glyph = symbol.glyph,
+                ink = ink,
+                size = iconSize,
+                contentDescription = button.label
+            )
+            hasLabel -> labelBlock()
+        }
+    }
+}
+
+@Composable
+fun ButtonElementView(
+    element: ButtonElement,
+    fallbackInk: Color,
+    modifier: Modifier = Modifier
+) {
+    val color = element.color?.let { Color(it) } ?: fallbackInk
+    Box(
+        modifier = modifier
+            .offset(x = element.x.dp, y = element.y.dp)
+            .size(
+                width = element.width.coerceIn(12f, 320f).dp,
+                height = element.height.coerceIn(12f, 320f).dp
+            )
+            .rotate(element.rotation),
+        contentAlignment = Alignment.Center
+    ) {
+        if (element.kind == ElementKind.Symbol) {
+            val symbol = remoteSymbol(element.content)
+            SymbolMark(
+                symbol = symbol,
+                glyph = symbol?.glyph,
+                ink = color,
+                size = (min(element.width, element.height) * 0.82f).dp,
+                contentDescription = element.content
+            )
+        } else {
+            Text(
+                text = element.content,
+                color = color,
+                fontSize = element.textSize.coerceIn(5f, 48f).sp,
+                fontWeight = if (element.bold) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -425,12 +480,14 @@ private fun VerticalRockerContent(
             ) { DirectionIcon("down", ink) }
         }
 
-        Text(
-            text = button.label,
-            color = ink.copy(alpha = 0.8f),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.Center)
-        )
+        if (button.label.isNotBlank()) {
+            Text(
+                text = button.label,
+                color = ink.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
     }
 }
 
@@ -473,16 +530,18 @@ private fun HorizontalPillContent(
             ) { DirectionIcon("right", ink) }
         }
 
-        Text(
-            text = button.label,
-            color = ink.copy(alpha = 0.86f),
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 34.dp)
-        )
+        if (button.label.isNotBlank()) {
+            Text(
+                text = button.label,
+                color = ink.copy(alpha = 0.86f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 34.dp)
+            )
+        }
     }
 }
 

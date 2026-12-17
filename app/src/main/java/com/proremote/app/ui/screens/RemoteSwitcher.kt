@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.RemoteProfile
+import com.proremote.app.ui.components.InlineName
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.Cream
@@ -63,6 +64,7 @@ fun RemoteSwitcherOverlay(
     settings: AppSettings,
     onSelectProfile: (String) -> Unit,
     onCreateRemote: () -> Unit,
+    onRenameProfile: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val initialPage = profiles.indexOfFirst { it.id == activeProfileId }.coerceAtLeast(0)
@@ -103,20 +105,9 @@ fun RemoteSwitcherOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 26.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "REMOTE WALL",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Cream.copy(alpha = 0.45f)
-                    )
-                    Text(
-                        text = "SWITCHER",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = Cream
-                    )
-                }
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -134,12 +125,6 @@ fun RemoteSwitcherOverlay(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "SWIPE FOR DETENTS · TAP A FACE TO OPEN",
-                style = MaterialTheme.typography.labelSmall,
-                color = Cream.copy(alpha = 0.38f)
-            )
             Spacer(Modifier.height(18.dp))
 
             HorizontalPager(
@@ -169,7 +154,8 @@ fun RemoteSwitcherOverlay(
                         WatchFaceCard(
                             profile = profiles[page],
                             active = profiles[page].id == activeProfileId,
-                            onClick = { onSelectProfile(profiles[page].id) }
+                            onClick = { onSelectProfile(profiles[page].id) },
+                            onRename = { name -> onRenameProfile(profiles[page].id, name) }
                         )
                     } else {
                         NewRemoteCard(
@@ -205,7 +191,8 @@ fun RemoteSwitcherOverlay(
 private fun WatchFaceCard(
     profile: RemoteProfile,
     active: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onRename: (String) -> Unit
 ) {
     val style = profile.chassis.style()
     Column(
@@ -226,25 +213,6 @@ private fun WatchFaceCard(
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (active) "ACTIVE FACE" else "WATCH FACE",
-                style = MaterialTheme.typography.labelSmall,
-                color = style.mutedInk,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (active) SignalOrange else style.mutedInk)
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-
         MiniRemote(
             profile = profile,
             style = style,
@@ -252,19 +220,12 @@ private fun WatchFaceCard(
         )
 
         Spacer(Modifier.height(12.dp))
-        Text(
-            text = profile.name,
-            style = MaterialTheme.typography.titleLarge,
+        InlineName(
+            name = profile.name,
+            onRename = onRename,
+            textStyle = MaterialTheme.typography.titleLarge,
             color = style.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = "${profile.buttons.size} KEYS · ${style.label}",
-            style = MaterialTheme.typography.labelSmall,
-            color = style.mutedInk,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
