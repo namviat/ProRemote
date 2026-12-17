@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +60,7 @@ import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.ChassisStyle
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Ink
+import com.proremote.app.ui.theme.Mustard
 import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
