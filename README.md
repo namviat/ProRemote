@@ -1,6 +1,6 @@
 # ProRemote Studio
 
-`com.proremote.app` · A blank-slate, Photoshop-grade Universal IR Remote Studio for Android.
+A blank-slate, Photoshop-grade Universal IR Remote Studio for Android.
 
 ProRemote no longer ships with a pre-made remote. It opens on an empty dotted hardware canvas with a single tactile **+ CREATE REMOTE** key. Build unlimited remotes locally, switch between them with a watch-style carousel, and fire real IR through built-in, USB-C OTG, or 3.5 mm audio-jack hardware.
 
