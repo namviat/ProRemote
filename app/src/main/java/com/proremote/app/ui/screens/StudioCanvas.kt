@@ -4,8 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,7 +46,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -65,6 +71,7 @@ import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
@@ -113,20 +120,23 @@ fun StudioCanvas(
         val canvasHeightDp = maxHeight.value
         val grid = settings.gridSizeDp
         val density = LocalDensity.current
+        val haptic = LocalHapticFeedback.current
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawStudioGrid(grid, density.density, chassisStyle.gridDot)
                 .pointerInput(editMode) {
-                    detectTapGestures(
-                        onLongPress = {
-                            if (!editMode) onOpenSwitcher()
-                        },
-                        onTap = {
-                            if (editMode) onSelect(null)
+                    if (editMode) {
+                        detectTapGestures(
+                            onTap = { onSelect(null) }
+                        )
+                    } else {
+                        detectDeliberateLongPress(900L) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpenSwitcher()
                         }
-                    )
+                    }
                 }
         ) {
             val buttons = profile?.buttons.orEmpty()
@@ -900,4 +910,32 @@ private fun Modifier.drawStudioGrid(
             }
         }
     )
+}
+
+private suspend fun PointerInputScope.detectDeliberateLongPress(
+    durationMillis: Long,
+    onLongPress: () -> Unit
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = down.position
+        val timedOut = withTimeoutOrNull(durationMillis) {
+            var canceled = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || change.isConsumed || !change.pressed ||
+                    (change.position - start).getDistance() > viewConfiguration.touchSlop
+                ) {
+                    canceled = true
+                    break
+                }
+            }
+            !canceled
+        } == null
+        if (timedOut) {
+            onLongPress()
+            waitForUpOrCancellation()
+        }
+    }
 }

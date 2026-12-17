@@ -107,12 +107,17 @@ fun ButtonEditorSheet(
     onLayer: (String, Boolean) -> Unit,
     onLearn: suspend () -> LearnOutcome
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember(button.id) { mutableStateOf(button) }
     var tab by remember(button.id) { mutableStateOf("STYLE") }
     var direction by remember(button.id) { mutableStateOf(defaultDirection(button.shape)) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun updateDraft(next: RemoteButton) {
+        draft = next
+        onSave(next)
+    }
 
     var symbolQuery by remember(button.id) { mutableStateOf("") }
     var symbolCategory by remember(button.id) { mutableStateOf("ALL") }
@@ -152,11 +157,13 @@ fun ButtonEditorSheet(
     }
 
     fun setTargetColor(color: Int, sync: Boolean = true) {
-        draft = if (colorTarget == "BODY") {
-            draft.copy(color = color)
-        } else {
-            draft.copy(textColor = color)
-        }
+        updateDraft(
+            if (colorTarget == "BODY") {
+                draft.copy(color = color)
+            } else {
+                draft.copy(textColor = color)
+            }
+        )
         if (sync) loadColorState(color)
     }
 
@@ -167,7 +174,7 @@ fun ButtonEditorSheet(
     }
 
     fun applySignal(signal: IrSignal?) {
-        draft = draft.withSignal(direction, signal)
+        updateDraft(draft.withSignal(direction, signal))
         if (signal != null) {
             manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
                 ?: signal.pattern.joinToString(", ")
@@ -183,7 +190,7 @@ fun ButtonEditorSheet(
         }
         return when (val result = IrCodec.parseAny(text)) {
             is IrParseResult.Success -> {
-                draft = draft.withSignal(direction, result.signal)
+                updateDraft(draft.withSignal(direction, result.signal))
                 if (announce) {
                     parseMessage = "ASSIGNED · ${result.signal.frequencyHz / 1000} kHz"
                 }
@@ -196,22 +203,13 @@ fun ButtonEditorSheet(
         }
     }
 
-    fun save() {
-        if (!applyManual(announce = false)) {
-            tab = "IR"
-            return
-        }
-        onSave(draft)
-        onDismiss()
-    }
-
     fun launchLearn() {
         val target = direction
         scope.launch {
             val outcome = onLearn()
             when (outcome) {
                 is LearnOutcome.Learned -> {
-                    draft = draft.withSignal(target, outcome.signal)
+                    updateDraft(draft.withSignal(target, outcome.signal))
                     manualSignalText = outcome.signal.hexCode?.takeIf { it.isNotBlank() }
                         ?: outcome.signal.pattern.joinToString(", ")
                     parseMessage = "LEARNED · ${outcome.receiver}"
@@ -243,7 +241,10 @@ fun ButtonEditorSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            onSave(draft)
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = PaperLight,
         contentColor = Ink,
@@ -281,7 +282,10 @@ fun ButtonEditorSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                StudioChip("CLOSE", selected = false, onClick = onDismiss)
+                StudioChip("CLOSE", selected = false) {
+                    onSave(draft)
+                    onDismiss()
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -313,15 +317,33 @@ fun ButtonEditorSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StudioTab("STYLE", tab == "STYLE") { tab = "STYLE" }
-                StudioTab("IR SIGNAL", tab == "IR") { tab = "IR" }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(PaperDeep)
+                    .border(1.5.dp, Ink, RoundedCornerShape(percent = 50))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                InspectorSegment(
+                    label = "STYLE",
+                    icon = "palette",
+                    active = tab == "STYLE",
+                    modifier = Modifier.weight(1f)
+                ) { tab = "STYLE" }
+                InspectorSegment(
+                    label = "IR SIGNAL",
+                    icon = "bolt",
+                    active = tab == "IR",
+                    modifier = Modifier.weight(1f)
+                ) { tab = "IR" }
             }
 
             if (tab == "STYLE") {
                 StyleTab(
                     draft = draft,
-                    onDraft = { draft = it },
+                    onDraft = { updateDraft(it) },
                     symbolQuery = symbolQuery,
                     onSymbolQuery = { symbolQuery = it },
                     symbolCategory = symbolCategory,
@@ -354,7 +376,7 @@ fun ButtonEditorSheet(
                         applyHsl()
                     },
                     onSwatch = { color -> setTargetColor(color) },
-                    onResetCorners = { draft = draft.copy(cornerRadii = emptyList()) }
+                    onResetCorners = { updateDraft(draft.copy(cornerRadii = emptyList())) }
                 )
             } else {
                 IrTab(
@@ -364,7 +386,18 @@ fun ButtonEditorSheet(
                     learning = learning,
                     parseMessage = parseMessage,
                     manualText = manualSignalText,
-                    onManualText = { manualSignalText = it; parseMessage = null },
+                    onManualText = { text ->
+                        manualSignalText = text
+                        parseMessage = null
+                        if (text.isNotBlank()) {
+                            when (val result = IrCodec.parseAny(text)) {
+                                is IrParseResult.Success -> updateDraft(
+                                    draft.withSignal(direction, result.signal)
+                                )
+                                is IrParseResult.Error -> Unit
+                            }
+                        }
+                    },
                     onApply = { applyManual(announce = true) },
                     onLearn = { requestLearn() },
                     onClear = {
@@ -388,15 +421,6 @@ fun ButtonEditorSheet(
                         onDuplicate(draft.id)
                         onDismiss()
                     }
-                )
-                ActionKey(
-                    label = "SAVE KEY",
-                    color = SignalOrange,
-                    textColor = Ink,
-                    muted = muted,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1.4f),
-                    onClick = { save() }
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -861,24 +885,41 @@ private fun SymbolChoice(
 }
 
 @Composable
-private fun StudioTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(if (selected) Ink else Color.Transparent)
-            .border(
-                1.dp,
-                if (selected) Ink else Ink.copy(alpha = 0.18f),
-                RoundedCornerShape(percent = 50)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+private fun InspectorSegment(
+    label: String,
+    icon: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    TactileSurface(
+        modifier = modifier.height(46.dp),
+        shape = RoundedCornerShape(percent = 50),
+        color = if (active) Ink else PaperDeep,
+        muted = false,
+        hapticsEnabled = true,
+        pressedScale = 0.96f,
+        elevation = if (active) 6.dp else 2.dp,
+        onClick = onClick
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Cream else Ink
-        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = remoteIcon(icon),
+                contentDescription = null,
+                tint = if (active) Cream else Ink,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) Cream else Ink
+            )
+        }
     }
 }
 

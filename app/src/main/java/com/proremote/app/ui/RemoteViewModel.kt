@@ -26,6 +26,7 @@ import com.proremote.app.ir.TransmitOutcome
 import com.proremote.app.ir.UsbIrHardware
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -281,6 +282,32 @@ class RemoteViewModel(
             profile.copy(
                 buttons = profile.buttons.map { if (it.id == button.id) button else it }
             )
+        }
+    }
+
+    private val pendingButtonSaves = mutableMapOf<String, Job>()
+
+    fun updateButtonDebounced(profileId: String, button: RemoteButton, delayMs: Long = 220) {
+        pendingButtonSaves[button.id]?.cancel()
+        pendingButtonSaves[button.id] = viewModelScope.launch {
+            delay(delayMs)
+            repository.mutate { store ->
+                store.copy(
+                    profiles = store.profiles.map { profile ->
+                        if (profile.id != profileId) {
+                            profile
+                        } else {
+                            profile.copy(
+                                buttons = profile.buttons.map {
+                                    if (it.id == button.id) button else it
+                                },
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        }
+                    }
+                )
+            }
+            pendingButtonSaves.remove(button.id)
         }
     }
 
