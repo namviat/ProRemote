@@ -179,7 +179,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     hapticsEnabled = settings.hapticsEnabled,
                     onDismiss = { viewModel.closeButtonEditor() },
                     onSave = { viewModel.updateButton(it) },
-                    onDelete = { viewModel.deleteButton(it) },
                     onDuplicate = { viewModel.duplicateButton(it) },
                     onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
                     onLearn = { viewModel.learnSignal() }

@@ -84,7 +84,6 @@ import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.Mustard
-import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
@@ -104,7 +103,6 @@ fun ButtonEditorSheet(
     hapticsEnabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (RemoteButton) -> Unit,
-    onDelete: (String) -> Unit,
     onDuplicate: (String) -> Unit,
     onLayer: (String, Boolean) -> Unit,
     onLearn: suspend () -> LearnOutcome
@@ -380,24 +378,12 @@ fun ButtonEditorSheet(
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionKey(
-                    label = "DELETE",
-                    color = Oxblood,
-                    textColor = Cream,
-                    muted = muted,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDelete(draft.id)
-                        onDismiss()
-                    }
-                )
-                ActionKey(
                     label = "DUPLICATE",
                     color = PaperDeep,
                     textColor = Ink,
                     muted = muted,
                     hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         onDuplicate(draft.id)
                         onDismiss()
