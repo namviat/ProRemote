@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,13 +101,11 @@ fun StudioCanvas(
     onDeleteElement: (String, String) -> Unit,
     onDeleteButton: (String) -> Unit,
     onFire: (RemoteButton, String) -> Unit,
-    onCanvasSize: (Float, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val chassis = profile?.chassis ?: ChassisFinish.MatteCream
     val chassisStyle = chassis.style()
     var guides by remember { mutableStateOf<List<AlignmentGuide>>(emptyList()) }
-    val latestOnCanvasSize by rememberUpdatedState(onCanvasSize)
 
     BoxWithConstraints(
         modifier = modifier
@@ -124,10 +121,6 @@ fun StudioCanvas(
         val grid = settings.gridSizeDp
         val density = LocalDensity.current
         val haptic = LocalHapticFeedback.current
-
-        LaunchedEffect(maxWidth, maxHeight) {
-            latestOnCanvasSize(canvasWidthDp, canvasHeightDp)
-        }
 
         Box(
             modifier = Modifier

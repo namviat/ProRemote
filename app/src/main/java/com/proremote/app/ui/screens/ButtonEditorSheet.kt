@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,15 +28,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,9 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +74,7 @@ import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrCodec
 import com.proremote.app.ir.IrParseResult
 import com.proremote.app.ir.LearnOutcome
+import com.proremote.app.ui.components.RemoteButtonView
 import com.proremote.app.ui.components.RemoteIconLibrary
 import com.proremote.app.ui.components.RemoteSymbol
 import com.proremote.app.ui.components.SymbolCategory
@@ -78,25 +86,28 @@ import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.Mustard
 import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
+import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.SwatchPalette
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ButtonInspector(
+fun ButtonEditorSheet(
     button: RemoteButton,
     learning: Boolean,
     hardwareStatus: HardwareStatus,
     muted: Boolean,
     hapticsEnabled: Boolean,
-    onDone: () -> Unit,
+    onDismiss: () -> Unit,
     onSave: (RemoteButton) -> Unit,
     onDuplicate: (String) -> Unit,
     onLayer: (String, Boolean) -> Unit,
     onLearn: suspend () -> LearnOutcome
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember(button.id) { mutableStateOf(button) }
     var tab by remember(button.id) { mutableStateOf("STYLE") }
     var direction by remember(button.id) { mutableStateOf(defaultDirection(button.shape)) }
@@ -229,34 +240,102 @@ fun ButtonInspector(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = 28.dp)
+    ModalBottomSheet(
+        onDismissRequest = {
+            onSave(draft)
+            onDismiss()
+        },
+        sheetState = sheetState,
+        containerColor = PaperLight,
+        contentColor = Ink,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(44.dp)
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(Ink.copy(alpha = 0.24f))
+            )
+        }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            Column(Modifier.weight(1f)) {
-                Eyebrow("BUTTON LAB")
-                Text(
-                    text = draft.label.ifBlank { "UNTITLED" },
-                    style = MaterialTheme.typography.headlineLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(PaperLight)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("BUTTON LAB")
+                        Text(
+                            text = draft.label.ifBlank { "UNTITLED" },
+                            style = MaterialTheme.typography.headlineLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    StudioChip("CLOSE", selected = false) {
+                        onSave(draft)
+                        onDismiss()
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(146.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Paper)
+                        .border(1.dp, Hairline, RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RemoteButtonView(
+                        button = draft,
+                        muted = muted,
+                        hapticsEnabled = hapticsEnabled,
+                        editMode = false,
+                        selected = false,
+                        onFire = {},
+                        onSelect = {},
+                        modifier = Modifier
+                            .size(
+                                width = draft.width.coerceIn(64f, 230f).dp,
+                                height = draft.height.coerceIn(48f, 190f).dp
+                            )
+                            .rotate(draft.rotation)
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Hairline.copy(alpha = 0.55f))
                 )
             }
-            StudioChip("DONE", selected = false) {
-                onSave(draft)
-                onDone()
-            }
-        }
 
-        Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 24.dp)
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -359,7 +438,7 @@ fun ButtonInspector(
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onDuplicate(draft.id)
-                        onDone()
+                        onDismiss()
                     }
                 )
             }
@@ -384,6 +463,8 @@ fun ButtonInspector(
                     onClick = { onLayer(draft.id, true) }
                 )
             }
+            }
+        }
     }
 }
 
