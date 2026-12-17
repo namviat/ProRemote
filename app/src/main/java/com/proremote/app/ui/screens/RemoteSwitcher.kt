@@ -1,5 +1,8 @@
 package com.proremote.app.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +78,16 @@ fun RemoteSwitcherOverlay(
         pageCount = { profiles.size + 1 }
     )
     val haptic = LocalHapticFeedback.current
+
+    val fling = PagerDefaults.flingBehavior(
+        state = pagerState,
+        pagerSnapDistance = PagerSnapDistance.atMost(3),
+        decayAnimationSpec = exponentialDecay(frictionMultiplier = 0.35f),
+        snapAnimationSpec = spring(
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessLow
+        )
+    )
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }.collect {
@@ -131,6 +146,7 @@ fun RemoteSwitcherOverlay(
                 state = pagerState,
                 contentPadding = PaddingValues(horizontal = 54.dp),
                 pageSpacing = 14.dp,
+                flingBehavior = fling,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(392.dp)
@@ -139,7 +155,7 @@ fun RemoteSwitcherOverlay(
                     (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     ).absoluteValue.coerceAtMost(1f)
                 val scale = 1f - offset * 0.16f
-                val alpha = 1f - offset * 0.38f
+                val alpha = 1f - offset * 0.32f
 
                 Box(
                     modifier = Modifier
@@ -148,6 +164,9 @@ fun RemoteSwitcherOverlay(
                             scaleX = scale
                             scaleY = scale
                             this.alpha = alpha
+                            translationY = offset * 16.dp.toPx()
+                            shadowElevation = (1f - offset) * 18.dp.toPx()
+                            shape = RoundedCornerShape(36.dp)
                         }
                 ) {
                     if (page < profiles.size) {
