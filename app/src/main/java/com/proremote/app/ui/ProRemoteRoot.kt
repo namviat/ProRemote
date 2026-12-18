@@ -15,40 +15,61 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
-import com.proremote.app.data.ElementKind
+import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.RemoteProfile
-import com.proremote.app.ui.components.InlineName
 import com.proremote.app.ui.components.ProvideTactileFeedback
+import com.proremote.app.ui.components.ShapeGlyph
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.screens.ButtonEditorSheet
@@ -59,12 +80,15 @@ import com.proremote.app.ui.screens.StudioCanvas
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
-import com.proremote.app.ui.theme.Mustard
+import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
+
+private val MenuSurface = Color(0xFFF7F5F0)
+private val Signal = Color(0xFFFF5500)
 
 @Composable
 fun ProRemoteRoot(viewModel: RemoteViewModel) {
@@ -75,6 +99,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val activeProfile = store.activeProfile
     val settings = store.settings
     val message = ui.message
+    var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(message?.id) {
         if (message != null) {
@@ -83,32 +108,19 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
         }
     }
 
+    LaunchedEffect(ui.editMode) {
+        if (ui.editMode) menuOpen = false
+    }
+
     ProvideTactileFeedback {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(PaperLight, Paper, PaperDeep)
-                    )
+                    Brush.verticalGradient(listOf(PaperLight, Paper, PaperDeep))
                 )
-                .safeDrawingPadding()
         ) {
             Column(Modifier.fillMaxSize()) {
-                ProTopBar(
-                    editMode = ui.editMode,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    activeProfile = activeProfile,
-                    onMode = { viewModel.setEditMode(it) },
-                    onMute = { viewModel.toggleMuted() },
-                    onProfiles = { viewModel.showProfiles(true) },
-                    onHardware = { viewModel.showHardware(true) },
-                    onRename = { name ->
-                        activeProfile?.id?.let { viewModel.renameProfile(it, name) }
-                    }
-                )
-
                 StudioCanvas(
                     profile = activeProfile,
                     settings = settings,
@@ -134,12 +146,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onFireRepeat = { button, direction ->
                         viewModel.fire(button, direction, repeat = true)
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp)
-                        .shadow(12.dp, RoundedCornerShape(24.dp), clip = false)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, Hairline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    modifier = Modifier.weight(1f)
                 )
 
                 AnimatedVisibility(
@@ -147,30 +154,83 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     enter = slideInVertically { it / 2 } + fadeIn(),
                     exit = slideOutVertically { it / 2 } + fadeOut()
                 ) {
-                    StudioToolbar(
+                    StudioDock(
                         settings = settings,
+                        activeProfile = activeProfile,
                         selected = ui.selectedButtonId != null,
+                        muted = settings.muted,
+                        hapticsEnabled = settings.hapticsEnabled,
                         onAddShape = { viewModel.addButton(it) },
                         onToggleSnap = { viewModel.toggleSnap() },
                         onToggleGuides = { viewModel.toggleSmartGuides() },
-                        onEditSelected = {
-                            ui.selectedButtonId?.let { viewModel.openButtonEditor(it) }
+                        onDuplicate = { ui.selectedButtonId?.let { viewModel.duplicateButton(it) } },
+                        onLayer = { front -> ui.selectedButtonId?.let { viewModel.layerButton(it, front) } },
+                        onDelete = { ui.selectedButtonId?.let { viewModel.deleteButton(it) } },
+                        onChassis = { finish ->
+                            activeProfile?.id?.let { viewModel.setChassis(it, finish) }
                         },
-                        onDuplicateSelected = {
-                            ui.selectedButtonId?.let { viewModel.duplicateButton(it) }
-                        },
-                        onLayerSelected = { front ->
-                            ui.selectedButtonId?.let { viewModel.layerButton(it, front) }
-                        },
-                        onAddElement = { kind -> viewModel.addElement(kind) }
+                        onManage = { viewModel.showProfiles(true) }
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(12.dp)
+            ) {
+                FloatingModeKey(
+                    editing = ui.editMode,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = {
+                        if (ui.editMode) {
+                            viewModel.setEditMode(false)
+                        } else {
+                            menuOpen = true
+                        }
+                    }
+                )
+            }
+
+            if (menuOpen) {
+                MenuOverlay(
+                    activeProfile = activeProfile,
+                    profiles = store.profiles,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    irReady = hardware.canTransmit,
+                    onDismiss = { menuOpen = false },
+                    onEditLayout = {
+                        menuOpen = false
+                        viewModel.setEditMode(true)
+                    },
+                    onSelectProfile = {
+                        viewModel.selectProfile(it)
+                        menuOpen = false
+                    },
+                    onCreateRemote = {
+                        menuOpen = false
+                        viewModel.createRemote()
+                    },
+                    onRenameProfile = { id, name -> viewModel.renameProfile(id, name) },
+                    onDuplicateProfile = { viewModel.duplicateProfile(it) },
+                    onDeleteProfile = { viewModel.deleteProfile(it) },
+                    onMute = { viewModel.toggleMuted() },
+                    onHardware = {
+                        menuOpen = false
+                        viewModel.showHardware(true)
+                    }
+                )
             }
 
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(16.dp)
             )
         }
@@ -244,245 +304,574 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
 }
 
 @Composable
-private fun ProTopBar(
-    editMode: Boolean,
+private fun FloatingModeKey(
+    editing: Boolean,
     muted: Boolean,
     hapticsEnabled: Boolean,
-    activeProfile: RemoteProfile?,
-    onMode: (Boolean) -> Unit,
-    onMute: () -> Unit,
-    onProfiles: () -> Unit,
-    onHardware: () -> Unit,
-    onRename: (String) -> Unit
+    onClick: () -> Unit
 ) {
-    val chassisStyle = activeProfile?.chassis?.style()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 10.dp)
+    TactileSurface(
+        modifier = Modifier.height(46.dp),
+        shape = RoundedCornerShape(percent = 50),
+        color = if (editing) SignalOrange else PaperLight,
+        muted = muted,
+        hapticsEnabled = hapticsEnabled,
+        pressedScale = 0.94f,
+        elevation = 7.dp,
+        onClick = onClick
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFFFF7A4D), SignalOrange, Color(0xFFC43D1A))
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "PR",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Ink
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "PROREMOTE",
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "HARDWARE STUDIO",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Ink.copy(alpha = 0.42f)
-                )
-            }
-            ModeSwitch(editMode = editMode, onMode = onMode)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = remoteIcon(if (editing) "check" else "menu"),
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(16.dp)
+            )
             Spacer(Modifier.width(7.dp))
-            TopIconKey(
-                icon = if (muted) "mute" else "audio",
-                active = muted,
-                contentDescription = if (muted) "Unmute clicks" else "Mute clicks",
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = onMute
+            Text(
+                text = if (editing) "DONE" else "MENU",
+                style = MaterialTheme.typography.labelLarge,
+                color = Ink
             )
         }
+    }
+}
 
-        Spacer(Modifier.height(11.dp))
+@Composable
+private fun MenuOverlay(
+    activeProfile: RemoteProfile?,
+    profiles: List<RemoteProfile>,
+    muted: Boolean,
+    hapticsEnabled: Boolean,
+    irReady: Boolean,
+    onDismiss: () -> Unit,
+    onEditLayout: () -> Unit,
+    onSelectProfile: (String) -> Unit,
+    onCreateRemote: () -> Unit,
+    onRenameProfile: (String, String) -> Unit,
+    onDuplicateProfile: (String) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onMute: () -> Unit,
+    onHardware: () -> Unit
+) {
+    var presetsOpen by remember { mutableStateOf(false) }
+    var renamingId by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Ink.copy(alpha = 0.18f))
+                .clickable(onClick = onDismiss)
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .padding(top = 58.dp, start = 12.dp, end = 12.dp)
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .imePadding()
+                .shadow(20.dp, RoundedCornerShape(18.dp), clip = false)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MenuSurface)
+                .border(1.dp, Hairline.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(8.dp)
+        ) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(PaperLight.copy(alpha = 0.66f))
-                    .border(1.dp, Hairline.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
-                    .clickable(onClick = onProfiles)
-                    .padding(start = 12.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(chassisStyle?.shell ?: SignalOrange)
-                        .border(1.dp, Ink.copy(alpha = 0.30f), CircleShape)
+                        .background(SignalOrange)
+                        .border(1.dp, Ink.copy(alpha = 0.3f), CircleShape)
                 )
-                Spacer(Modifier.width(8.dp))
-                if (activeProfile != null && editMode) {
-                    InlineName(
-                        name = activeProfile.name,
-                        onRename = onRename,
-                        textStyle = MaterialTheme.typography.labelMedium,
-                        color = Ink,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         text = activeProfile?.name ?: "NO REMOTE",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Ink.copy(alpha = 0.06f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = remoteIcon("dropdown"),
-                        contentDescription = "Profiles",
-                        tint = Ink.copy(alpha = 0.58f),
-                        modifier = Modifier.size(14.dp)
+                    Text(
+                        text = "LIVE REMOTE · ${activeProfile?.buttons?.size ?: 0} KEYS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Ink.copy(alpha = 0.42f)
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            TopIconKey(
-                icon = "bolt",
-                active = false,
-                contentDescription = "IR hardware",
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = onHardware
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Ink.copy(alpha = 0.08f))
             )
+            MenuRow(
+                icon = "edit",
+                title = "EDIT LAYOUT",
+                subtitle = if ((activeProfile?.buttons?.size ?: 0) > 0) {
+                    "Arrange keys, zones & signals"
+                } else {
+                    "Start by spawning your first key"
+                },
+                onClick = onEditLayout
+            ) {
+                Text(
+                    text = "STUDIO",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(1.dp, Ink.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+            MenuRow(
+                icon = "dpad",
+                title = "REMOTES / PRESETS",
+                subtitle = "Switch, create, rename, duplicate, delete",
+                onClick = {
+                    presetsOpen = !presetsOpen
+                    if (!presetsOpen) renamingId = null
+                }
+            ) {
+                Text(
+                    text = profiles.size.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Signal)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+
+            if (presetsOpen) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Ink.copy(alpha = 0.035f))
+                        .border(1.dp, Ink.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (profiles.isEmpty()) {
+                        Text(
+                            text = "NO LAYOUTS YET · CREATE ONE BELOW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Ink.copy(alpha = 0.4f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        )
+                    }
+                    profiles.forEach { profile ->
+                        PresetRow(
+                            profile = profile,
+                            active = profile.id == activeProfile?.id,
+                            renaming = renamingId == profile.id,
+                            renameText = renameText,
+                            onRenameText = { renameText = it },
+                            onOpen = { onSelectProfile(profile.id) },
+                            onStartRename = {
+                                renamingId = profile.id
+                                renameText = profile.name
+                            },
+                            onCommitRename = {
+                                onRenameProfile(profile.id, renameText)
+                                renamingId = null
+                            },
+                            onCancelRename = { renamingId = null },
+                            onDuplicate = { onDuplicateProfile(profile.id) },
+                            onDelete = { onDeleteProfile(profile.id) }
+                        )
+                    }
+                    TactileSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        color = PaperLight,
+                        muted = muted,
+                        hapticsEnabled = hapticsEnabled,
+                        pressedScale = 0.96f,
+                        elevation = 1.dp,
+                        onClick = onCreateRemote
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = remoteIcon("plus"),
+                                contentDescription = null,
+                                tint = Ink,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "NEW LAYOUT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Ink
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MenuHardwareKey(
+                    icon = if (muted) "mute" else "volume",
+                    description = if (muted) "Unmute sound" else "Mute sound",
+                    active = !muted,
+                    modifier = Modifier.weight(1f),
+                    onClick = onMute
+                )
+                MenuHardwareKey(
+                    icon = "bolt",
+                    description = "IR hardware",
+                    active = irReady,
+                    modifier = Modifier.weight(1f),
+                    onClick = onHardware
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ModeSwitch(editMode: Boolean, onMode: (Boolean) -> Unit) {
+private fun MenuRow(
+    icon: String,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
     Row(
         modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Ink)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-            .padding(3.dp)
-    ) {
-        ModeSegment("USE", !editMode) { onMode(false) }
-        ModeSegment("STUDIO", editMode) { onMode(true) }
-    }
-}
-
-@Composable
-private fun ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) SignalOrange else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) Ink else Cream.copy(alpha = 0.52f)
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Ink.copy(alpha = 0.06f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = remoteIcon(icon),
+                contentDescription = null,
+                tint = Signal,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        trailing()
     }
 }
 
 @Composable
-private fun TopIconKey(
-    icon: String,
+private fun PresetRow(
+    profile: RemoteProfile,
     active: Boolean,
-    contentDescription: String,
-    muted: Boolean,
-    hapticsEnabled: Boolean,
+    renaming: Boolean,
+    renameText: String,
+    onRenameText: (String) -> Unit,
+    onOpen: () -> Unit,
+    onStartRename: () -> Unit,
+    onCommitRename: () -> Unit,
+    onCancelRename: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(renaming) {
+        if (renaming) focusRequester.requestFocus()
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) SignalOrange.copy(alpha = 0.10f) else Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (renaming) {
+            OutlinedTextField(
+                value = renameText,
+                onValueChange = onRenameText,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                            onCancelRename()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.labelLarge.copy(color = Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onCommitRename() }),
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Signal,
+                    unfocusedBorderColor = Hairline,
+                    focusedContainerColor = PaperLight,
+                    unfocusedContainerColor = PaperLight,
+                    cursorColor = Signal
+                )
+            )
+            IconActionKey("check", "Save name") { onCommitRename() }
+            IconActionKey("close", "Cancel rename") { onCancelRename() }
+        } else {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpen)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (active) SignalOrange else Ink.copy(alpha = 0.22f))
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = profile.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${profile.buttons.size}K",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink.copy(alpha = 0.4f)
+                )
+            }
+            IconActionKey("edit", "Rename") { onStartRename() }
+            IconActionKey("copy", "Duplicate") { onDuplicate() }
+            IconActionKey("delete", "Delete", danger = true) { onDelete() }
+        }
+    }
+}
+
+@Composable
+private fun IconActionKey(
+    icon: String,
+    description: String,
+    danger: Boolean = false,
     onClick: () -> Unit
 ) {
     TactileSurface(
-        modifier = Modifier.size(36.dp),
-        shape = CircleShape,
-        color = if (active) Mustard else PaperLight,
-        muted = muted,
-        hapticsEnabled = hapticsEnabled,
-        pressedScale = 0.90f,
+        modifier = Modifier.size(40.dp),
+        shape = RoundedCornerShape(9.dp),
+        color = PaperLight,
+        pressedScale = 0.9f,
+        elevation = 1.dp,
         onClick = onClick
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = remoteIcon(icon),
-                contentDescription = contentDescription,
-                tint = Ink,
-                modifier = Modifier.size(17.dp)
+                contentDescription = description,
+                tint = if (danger) Oxblood else Ink.copy(alpha = 0.65f),
+                modifier = Modifier.size(15.dp)
             )
         }
     }
 }
 
 @Composable
-private fun StudioToolbar(
+private fun MenuHardwareKey(
+    icon: String,
+    description: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    TactileSurface(
+        modifier = modifier.height(48.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) PaperLight else PaperDeep,
+        pressedScale = 0.94f,
+        elevation = if (active) 3.dp else 1.dp,
+        onClick = onClick
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = remoteIcon(icon),
+                contentDescription = description,
+                tint = Ink.copy(alpha = if (active) 0.9f else 0.42f),
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioDock(
     settings: AppSettings,
+    activeProfile: RemoteProfile?,
     selected: Boolean,
+    muted: Boolean,
+    hapticsEnabled: Boolean,
     onAddShape: (ButtonShape) -> Unit,
     onToggleSnap: () -> Unit,
     onToggleGuides: () -> Unit,
-    onEditSelected: () -> Unit,
-    onDuplicateSelected: () -> Unit,
-    onLayerSelected: (Boolean) -> Unit,
-    onAddElement: (ElementKind) -> Unit
+    onDuplicate: () -> Unit,
+    onLayer: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onChassis: (ChassisFinish) -> Unit,
+    onManage: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(PaperLight.copy(alpha = 0.94f))
+            .border(
+                width = 1.dp,
+                color = Hairline.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            )
+            .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ToolbarRow(label = "SPAWN") {
-            ButtonShape.entries.forEach { shape ->
-                ToolbarKey(
-                    label = shapeToolbarLabel(shape),
-                    icon = shapeToolbarIcon(shape),
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = { onAddShape(shape) }
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "SHELL",
+                style = MaterialTheme.typography.labelSmall,
+                color = Ink.copy(alpha = 0.38f),
+                modifier = Modifier.width(48.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ChassisFinish.entries.forEach { finish ->
+                    val finishStyle = finish.style()
+                    val active = activeProfile?.chassis == finish
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(finishStyle.shell)
+                            .border(
+                                width = if (active) 2.dp else 1.dp,
+                                color = if (active) SignalOrange else finishStyle.shellEdge,
+                                shape = CircleShape
+                            )
+                            .clickable { onChassis(finish) }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(PaperDeep)
+                        .clickable(onClick = onManage),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = remoteIcon("settings"),
+                        contentDescription = "Studio settings",
+                        tint = Ink,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
 
-        ToolbarRow(label = "TOOLS") {
-            ToolbarKey(
-                label = null,
+        DockRow(label = "SPAWN") {
+            ButtonShape.entries.forEach { shape ->
+                TactileSurface(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .semantics { contentDescription = shapeName(shape) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = PaperLight,
+                    muted = muted,
+                    hapticsEnabled = hapticsEnabled,
+                    pressedScale = 0.92f,
+                    elevation = 2.dp,
+                    onClick = { onAddShape(shape) }
+                ) {
+                    ShapeGlyph(
+                        shape = shape,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+        }
+
+        DockRow(label = "TOOLS") {
+            DockKey(
+                label = "SNAP",
                 icon = "grid",
-                selected = settings.snapToGrid,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
+                active = settings.snapToGrid,
+                muted = muted,
+                hapticsEnabled = hapticsEnabled,
                 onClick = onToggleSnap
             )
-            ToolbarKey(
-                label = null,
+            DockKey(
+                label = "GUIDES",
                 icon = "drag",
-                selected = settings.smartGuides,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
+                active = settings.smartGuides,
+                muted = muted,
+                hapticsEnabled = hapticsEnabled,
                 onClick = onToggleGuides
             )
-
             if (selected) {
                 Box(
                     Modifier
@@ -490,61 +879,17 @@ private fun StudioToolbar(
                         .height(22.dp)
                         .background(Hairline)
                 )
-                ToolbarKey(
-                    label = "SYMBOL",
-                    icon = "star",
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = { onAddElement(ElementKind.Symbol) }
-                )
-                ToolbarKey(
-                    label = "TEXT",
-                    icon = "edit",
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = { onAddElement(ElementKind.Text) }
-                )
-                ToolbarKey(
-                    label = "EDIT",
-                    icon = "edit",
-                    selected = true,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = onEditSelected
-                )
-                ToolbarKey(
-                    label = "DUP",
-                    icon = "check",
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = onDuplicateSelected
-                )
-                ToolbarKey(
-                    label = "FRONT",
-                    icon = "up",
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = { onLayerSelected(true) }
-                )
-                ToolbarKey(
-                    label = "BACK",
-                    icon = "down",
-                    selected = false,
-                    muted = settings.muted,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    onClick = { onLayerSelected(false) }
-                )
+                DockKey("DUP", "copy", false, muted, hapticsEnabled, onDuplicate)
+                DockKey("BACK", "down", false, muted, hapticsEnabled) { onLayer(false) }
+                DockKey("FRONT", "up", false, muted, hapticsEnabled) { onLayer(true) }
+                DockKey("DEL", "delete", false, muted, hapticsEnabled, onDelete, danger = true)
             }
         }
     }
 }
 
 @Composable
-private fun ToolbarRow(
+private fun DockRow(
     label: String,
     content: @Composable RowScope.() -> Unit
 ) {
@@ -570,76 +915,72 @@ private fun ToolbarRow(
 }
 
 @Composable
-private fun ToolbarKey(
-    label: String?,
+private fun DockKey(
+    label: String,
     icon: String,
-    selected: Boolean,
+    active: Boolean,
     muted: Boolean,
     hapticsEnabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    danger: Boolean = false
 ) {
     TactileSurface(
         modifier = Modifier.height(38.dp),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) Ink else PaperLight,
+        color = when {
+            danger -> PaperLight
+            active -> Ink
+            else -> PaperLight
+        },
         muted = muted,
         hapticsEnabled = hapticsEnabled,
         pressedScale = 0.93f,
+        elevation = if (active) 5.dp else 1.dp,
         onClick = onClick
     ) {
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = if (label == null) 10.dp else 9.dp),
+                .padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = remoteIcon(icon),
                 contentDescription = label,
-                tint = if (selected) Cream else Ink,
+                tint = when {
+                    danger -> Oxblood
+                    active -> Cream
+                    else -> Ink
+                },
                 modifier = Modifier.size(14.dp)
             )
-            if (label != null) {
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) Cream else Ink,
-                    maxLines = 1
-                )
-            }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    danger -> Oxblood
+                    active -> Cream
+                    else -> Ink
+                },
+                maxLines = 1
+            )
         }
     }
 }
 
-private fun shapeToolbarLabel(shape: ButtonShape): String = when (shape) {
-    ButtonShape.Circle -> "CIRCLE"
-    ButtonShape.Squircle -> "SQUIRCLE"
-    ButtonShape.CapsulePill -> "CAPSULE"
-    ButtonShape.RoundedRectangle -> "ROUNDED"
-    ButtonShape.WideBar -> "WIDE"
-    ButtonShape.DPad -> "SOLID D"
-    ButtonShape.RingDPad -> "RING D"
-    ButtonShape.CrossDPad -> "CROSS D"
-    ButtonShape.VerticalRocker -> "V ROCKER"
-    ButtonShape.HorizontalPill -> "H ROCKER"
-    ButtonShape.SculptedPlus -> "PLUS"
-    ButtonShape.Chevron -> "CHEVRON"
-    ButtonShape.ArcSegment -> "ARC"
-}
-
-private fun shapeToolbarIcon(shape: ButtonShape): String = when (shape) {
-    ButtonShape.Circle -> "ok"
-    ButtonShape.Squircle -> "home"
-    ButtonShape.CapsulePill -> "source"
-    ButtonShape.RoundedRectangle -> "menu"
-    ButtonShape.WideBar -> "menu"
-    ButtonShape.DPad -> "dpad"
-    ButtonShape.RingDPad -> "dpad"
-    ButtonShape.CrossDPad -> "dpad"
-    ButtonShape.VerticalRocker -> "volume"
-    ButtonShape.HorizontalPill -> "left"
-    ButtonShape.SculptedPlus -> "plus"
-    ButtonShape.Chevron -> "up"
-    ButtonShape.ArcSegment -> "up"
+private fun shapeName(shape: ButtonShape): String = when (shape) {
+    ButtonShape.Circle -> "Circle key"
+    ButtonShape.Squircle -> "Squircle key"
+    ButtonShape.CapsulePill -> "Capsule key"
+    ButtonShape.RoundedRectangle -> "Rounded key"
+    ButtonShape.WideBar -> "Wide bar"
+    ButtonShape.DPad -> "Solid D-pad"
+    ButtonShape.RingDPad -> "Ring D-pad"
+    ButtonShape.CrossDPad -> "Cross D-pad"
+    ButtonShape.VerticalRocker -> "Vertical rocker"
+    ButtonShape.HorizontalPill -> "Horizontal rocker"
+    ButtonShape.SculptedPlus -> "Plus key"
+    ButtonShape.Chevron -> "Chevron"
+    ButtonShape.ArcSegment -> "Arc segment"
 }

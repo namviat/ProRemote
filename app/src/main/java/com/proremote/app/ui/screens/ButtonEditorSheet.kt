@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -453,6 +452,7 @@ fun ButtonEditorSheet(
             } else {
                 IrTab(
                     zone = activeZone,
+                    signal = draft.signalForZone(activeZone),
                     learning = learning,
                     parseMessage = parseMessage,
                     manualText = manualSignalText,
@@ -619,53 +619,131 @@ private fun StyleTab(
         )
     }
 
-    if (zoneCount <= 1) {
-    EditorSection("ELEMENTS") {
-        FlowRowSimple {
-            StudioChip("+ SYMBOL", false) { addElement(ElementKind.Symbol, "power") }
-            StudioChip("+ TEXT", false) { addElement(ElementKind.Text, "TEXT") }
-            draft.elements.forEach { element ->
-                StudioChip(
-                    label = if (element.kind == ElementKind.Symbol) {
-                        element.content.uppercase()
-                    } else {
-                        "T·${element.content.take(10).uppercase()}"
-                    },
-                    selected = element.id == elementId
-                ) { onElementId(element.id) }
+    EditorCard(index = "01", title = "APPEARANCE") {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("BODY", colorTarget == "BODY") { onColorTarget("BODY") }
+            StudioChip("ICON / TEXT", colorTarget == "INK") { onColorTarget("INK") }
+            StudioChip("GLOSSY", draft.glossy) { onDraft(draft.copy(glossy = !draft.glossy)) }
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SwatchPalette.forEach { color ->
+                Swatch(
+                    color = color,
+                    selected = currentColor(draft, colorTarget) == color.toArgb(),
+                    onClick = { onSwatch(color.toArgb()) }
+                )
             }
         }
-        if (selectedElement != null) {
-            Spacer(Modifier.height(8.dp))
-            StudioChip("DELETE ELEMENT", false) {
-                onDraft(draft.copy(elements = draft.elements.filterNot { it.id == selectedElement.id }))
-                onElementId(null)
-            }
-        }
-        if (selectedElement?.kind == ElementKind.Text) {
-            Spacer(Modifier.height(8.dp))
-            StudioField(
-                value = selectedElement.content,
-                onValueChange = { value -> updateSelectedElement { it.copy(content = value) } },
-                label = "TEXT CONTENT",
-                placeholder = "CH +"
-            )
-            StudioSlider(
-                label = "ELEMENT TEXT SIZE",
-                value = selectedElement.textSize,
-                range = 5f..48f,
-                suffix = "sp"
-            ) { value -> updateSelectedElement { it.copy(textSize = value) } }
-        }
-    }
+        Spacer(Modifier.height(9.dp))
+        StudioField(
+            value = hexText,
+            onValueChange = onHexText,
+            label = "HEX ${if (colorTarget == "BODY") "BODY" else "INK"}",
+            placeholder = "#F2B441"
+        )
+        Spacer(Modifier.height(6.dp))
+        StudioSlider(
+            label = "HUE",
+            value = hue,
+            range = 0f..360f,
+            suffix = "°"
+        ) { onHsl(it, saturation, lightness) }
+        StudioSlider(
+            label = "SATURATION",
+            value = saturation,
+            range = 0f..100f,
+            suffix = "%"
+        ) { onHsl(hue, it, lightness) }
+        StudioSlider(
+            label = "LIGHTNESS",
+            value = lightness,
+            range = 0f..100f,
+            suffix = "%"
+        ) { onHsl(hue, saturation, it) }
     }
 
-    if (zoneCount > 1) {
-        EditorSection("ZONE OVERRIDES · ${activeZone.label}") {
+    EditorCard(index = "02", title = "GEOMETRY") {
+        FlowRowSimple {
+            ButtonShape.entries.forEach { shape ->
+                StudioChip(
+                    label = shapeLabel(shape),
+                    selected = draft.shape == shape,
+                    onClick = {
+                        onDraft(
+                            draft.copy(
+                                shape = shape,
+                                width = shape.defaultWidth,
+                                height = shape.defaultHeight
+                            )
+                        )
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val autoRadii = autoCornerRadii(draft.shape)
+        val radii = if (draft.cornerRadii.size == 4) draft.cornerRadii else autoRadii
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioChip("CORNER SCULPT", draft.cornerRadii.size == 4) {
+                onDraft(
+                    draft.copy(
+                        cornerRadii = if (draft.cornerRadii.size == 4) emptyList() else autoRadii
+                    )
+                )
+            }
+            StudioChip("RESET", false) { onResetCorners() }
+        }
+        Spacer(Modifier.height(7.dp))
+        listOf("TOP LEFT", "TOP RIGHT", "BOTTOM RIGHT", "BOTTOM LEFT").forEachIndexed { index, label ->
+            StudioSlider(
+                label = label,
+                value = radii[index],
+                range = 0f..72f,
+                suffix = "dp"
+            ) { value ->
+                val next = radii.toMutableList()
+                next[index] = value
+                onDraft(draft.copy(cornerRadii = next))
+            }
+        }
+        StudioSlider(
+            label = "EDGE CROP",
+            value = draft.cropInset,
+            range = 0f..24f,
+            suffix = "dp"
+        ) { onDraft(draft.copy(cropInset = it)) }
+        StudioSlider(
+            label = "INNER BEVEL",
+            value = draft.bevelDepth,
+            range = 0.25f..2.5f,
+            suffix = "×"
+        ) { onDraft(draft.copy(bevelDepth = it)) }
+        StudioSlider(
+            label = "ELEVATION",
+            value = draft.elevation,
+            range = 0.25f..3f,
+            suffix = "×"
+        ) { onDraft(draft.copy(elevation = it)) }
+        StudioSlider(
+            label = "ROTATION",
+            value = draft.rotation,
+            range = 0f..360f,
+            suffix = "°"
+        ) { onDraft(draft.copy(rotation = it)) }
+    }
+
+    EditorCard(index = "03", title = "CONTENT & ZONE") {
+        if (zoneCount > 1) {
             StudioField(
                 value = draft.zones[activeZone]?.label.orEmpty(),
                 onValueChange = { onDraft(draft.withZoneLabel(activeZone, it)) },
-                label = "ZONE LABEL",
+                label = "ZONE LABEL · ${activeZone.label}",
                 placeholder = "OPTIONAL"
             )
             Spacer(Modifier.height(8.dp))
@@ -735,243 +813,208 @@ private fun StyleTab(
                         .withZoneColor(activeZone, null)
                 )
             }
-        }
-    }
-
-    EditorSection("SHAPE LIBRARY") {
-        FlowRowSimple {
-            ButtonShape.entries.forEach { shape ->
-                StudioChip(
-                    label = shapeLabel(shape),
-                    selected = draft.shape == shape,
-                    onClick = {
-                        onDraft(
-                            draft.copy(
-                                shape = shape,
-                                width = shape.defaultWidth,
-                                height = shape.defaultHeight
-                            )
-                        )
-                    }
-                )
-            }
-        }
-    }
-
-    if (zoneCount <= 1) {
-    EditorSection("LABEL & TYPOGRAPHY") {
-        StudioField(
-            value = draft.label,
-            onValueChange = { onDraft(draft.copy(label = it.take(28))) },
-            label = "PRIMARY LABEL",
-            placeholder = "VOL +"
-        )
-        Spacer(Modifier.height(8.dp))
-        StudioField(
-            value = draft.secondaryLabel,
-            onValueChange = { onDraft(draft.copy(secondaryLabel = it.take(28))) },
-            label = "SECONDARY LINE",
-            placeholder = "VOL −"
-        )
-        Spacer(Modifier.height(8.dp))
-        StudioSlider(
-            label = "TEXT SIZE",
-            value = draft.textSize,
-            range = 6f..26f,
-            suffix = "sp"
-        ) { onDraft(draft.copy(textSize = it)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StudioChip("BOLD", draft.textBold) { onDraft(draft.copy(textBold = !draft.textBold)) }
-            StudioChip("MONO", draft.textMono) { onDraft(draft.copy(textMono = !draft.textMono)) }
-        }
-        Spacer(Modifier.height(8.dp))
-        StudioSlider(
-            label = "TEXT X",
-            value = draft.textOffsetX,
-            range = -40f..40f,
-            suffix = "dp"
-        ) { onDraft(draft.copy(textOffsetX = it)) }
-        StudioSlider(
-            label = "TEXT Y",
-            value = draft.textOffsetY,
-            range = -40f..40f,
-            suffix = "dp"
-        ) { onDraft(draft.copy(textOffsetY = it)) }
-        StudioSlider(
-            label = "TEXT ROTATION",
-            value = draft.textRotation,
-            range = 0f..360f,
-            suffix = "°"
-        ) { onDraft(draft.copy(textRotation = it)) }
-    }
-
-    EditorSection("REMOTE SYMBOL LIBRARY") {
-        OutlinedTextField(
-            value = symbolQuery,
-            onValueChange = onSymbolQuery,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("SEARCH SYMBOLS", style = MaterialTheme.typography.labelSmall) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = Ink.copy(alpha = 0.5f)
-                )
-            },
-            shape = RoundedCornerShape(14.dp),
-            colors = fieldColors()
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            StudioChip("ALL", symbolCategory == "ALL") { onSymbolCategory("ALL") }
-            SymbolCategory.all.forEach { category ->
-                StudioChip(category, symbolCategory == category) { onSymbolCategory(category) }
-            }
-        }
-        Spacer(Modifier.height(9.dp))
-        val filtered = RemoteIconLibrary.filter { symbol ->
-            (symbolCategory == "ALL" || symbol.category == symbolCategory) &&
-                (symbolQuery.isBlank() || symbol.label.contains(symbolQuery, ignoreCase = true) ||
-                    symbol.key.contains(symbolQuery, ignoreCase = true))
-        }
-        if (filtered.isEmpty()) {
-            Text(
-                "NO SYMBOLS MATCH THAT SEARCH",
-                style = MaterialTheme.typography.labelSmall,
-                color = Ink.copy(alpha = 0.4f)
-            )
         } else {
             FlowRowSimple {
-                filtered.forEach { symbol ->
-                    SymbolChoice(
-                        symbol = symbol,
-                        selected = selectedElement?.let {
-                            it.kind == ElementKind.Symbol && it.content == symbol.key
-                        } == true,
-                        onClick = {
-                            if (selectedElement?.kind == ElementKind.Symbol) {
-                                updateSelectedElement { it.copy(content = symbol.key) }
-                            } else {
-                                addElement(ElementKind.Symbol, symbol.key)
-                            }
-                        }
+                StudioChip("+ SYMBOL", false) { addElement(ElementKind.Symbol, "power") }
+                StudioChip("+ TEXT", false) { addElement(ElementKind.Text, "TEXT") }
+                draft.elements.forEach { element ->
+                    StudioChip(
+                        label = if (element.kind == ElementKind.Symbol) {
+                            element.content.uppercase()
+                        } else {
+                            "T·${element.content.take(10).uppercase()}"
+                        },
+                        selected = element.id == elementId
+                    ) { onElementId(element.id) }
+                }
+            }
+            if (selectedElement != null) {
+                Spacer(Modifier.height(8.dp))
+                StudioChip("DELETE ELEMENT", false) {
+                    onDraft(draft.copy(elements = draft.elements.filterNot { it.id == selectedElement.id }))
+                    onElementId(null)
+                }
+            }
+            if (selectedElement?.kind == ElementKind.Text) {
+                Spacer(Modifier.height(8.dp))
+                StudioField(
+                    value = selectedElement.content,
+                    onValueChange = { value -> updateSelectedElement { it.copy(content = value) } },
+                    label = "TEXT CONTENT",
+                    placeholder = "CH +"
+                )
+                StudioSlider(
+                    label = "ELEMENT TEXT SIZE",
+                    value = selectedElement.textSize,
+                    range = 5f..48f,
+                    suffix = "sp"
+                ) { value -> updateSelectedElement { it.copy(textSize = value) } }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            StudioField(
+                value = draft.label,
+                onValueChange = { onDraft(draft.copy(label = it.take(28))) },
+                label = "PRIMARY LABEL",
+                placeholder = "VOL +"
+            )
+            Spacer(Modifier.height(8.dp))
+            StudioField(
+                value = draft.secondaryLabel,
+                onValueChange = { onDraft(draft.copy(secondaryLabel = it.take(28))) },
+                label = "SECONDARY LINE",
+                placeholder = "VOL −"
+            )
+            Spacer(Modifier.height(8.dp))
+            val hasText = draft.label.isNotBlank() ||
+                draft.secondaryLabel.isNotBlank() ||
+                selectedElement?.kind == ElementKind.Text
+            if (hasText) {
+            StudioSlider(
+                label = "TEXT SIZE",
+                value = draft.textSize,
+                range = 6f..26f,
+                suffix = "sp"
+            ) { onDraft(draft.copy(textSize = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                StudioChip("BOLD", draft.textBold) { onDraft(draft.copy(textBold = !draft.textBold)) }
+                StudioChip("MONO", draft.textMono) { onDraft(draft.copy(textMono = !draft.textMono)) }
+            }
+            Spacer(Modifier.height(8.dp))
+            StudioSlider(
+                label = "TEXT X",
+                value = draft.textOffsetX,
+                range = -40f..40f,
+                suffix = "dp"
+            ) { onDraft(draft.copy(textOffsetX = it)) }
+            StudioSlider(
+                label = "TEXT Y",
+                value = draft.textOffsetY,
+                range = -40f..40f,
+                suffix = "dp"
+            ) { onDraft(draft.copy(textOffsetY = it)) }
+            StudioSlider(
+                label = "TEXT ROTATION",
+                value = draft.textRotation,
+                range = 0f..360f,
+                suffix = "°"
+            ) { onDraft(draft.copy(textRotation = it)) }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = symbolQuery,
+                onValueChange = onSymbolQuery,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("SEARCH SYMBOLS", style = MaterialTheme.typography.labelSmall) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = Ink.copy(alpha = 0.5f)
                     )
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StudioChip("ALL", symbolCategory == "ALL") { onSymbolCategory("ALL") }
+                SymbolCategory.all.forEach { category ->
+                    StudioChip(category, symbolCategory == category) { onSymbolCategory(category) }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            val filtered = RemoteIconLibrary.filter { symbol ->
+                (symbolCategory == "ALL" || symbol.category == symbolCategory) &&
+                    (symbolQuery.isBlank() || symbol.label.contains(symbolQuery, ignoreCase = true) ||
+                        symbol.key.contains(symbolQuery, ignoreCase = true))
+            }
+            if (filtered.isEmpty()) {
+                Text(
+                    "NO SYMBOLS MATCH THAT SEARCH",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink.copy(alpha = 0.4f)
+                )
+            } else {
+                FlowRowSimple {
+                    filtered.forEach { symbol ->
+                        SymbolChoice(
+                            symbol = symbol,
+                            selected = selectedElement?.let {
+                                it.kind == ElementKind.Symbol && it.content == symbol.key
+                            } == true,
+                            onClick = {
+                                if (selectedElement?.kind == ElementKind.Symbol) {
+                                    updateSelectedElement { it.copy(content = symbol.key) }
+                                } else {
+                                    addElement(ElementKind.Symbol, symbol.key)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
     }
+}
 
-    }
-
-    EditorSection("COLOR & FINISH") {
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StudioChip("BODY", colorTarget == "BODY") { onColorTarget("BODY") }
-            StudioChip("ICON / TEXT", colorTarget == "INK") { onColorTarget("INK") }
-            StudioChip("GLOSSY", draft.glossy) { onDraft(draft.copy(glossy = !draft.glossy)) }
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SwatchPalette.forEach { color ->
-                Swatch(
-                    color = color,
-                    selected = currentColor(draft, colorTarget) == color.toArgb(),
-                    onClick = { onSwatch(color.toArgb()) }
+@Composable
+private fun EditorCard(
+    index: String,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Paper)
+            .border(1.dp, Hairline.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(SignalOrange),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = index,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = Ink.copy(alpha = 0.62f)
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(Hairline.copy(alpha = 0.55f))
+            )
         }
-        Spacer(Modifier.height(9.dp))
-        StudioField(
-            value = hexText,
-            onValueChange = onHexText,
-            label = "HEX ${if (colorTarget == "BODY") "BODY" else "INK"}",
-            placeholder = "#F2B441"
-        )
-        Spacer(Modifier.height(6.dp))
-        StudioSlider(
-            label = "HUE",
-            value = hue,
-            range = 0f..360f,
-            suffix = "°"
-        ) { onHsl(it, saturation, lightness) }
-        StudioSlider(
-            label = "SATURATION",
-            value = saturation,
-            range = 0f..100f,
-            suffix = "%"
-        ) { onHsl(hue, it, lightness) }
-        StudioSlider(
-            label = "LIGHTNESS",
-            value = lightness,
-            range = 0f..100f,
-            suffix = "%"
-        ) { onHsl(hue, saturation, it) }
-    }
-
-    EditorSection("SHAPE SCULPT") {
-        val autoRadii = autoCornerRadii(draft.shape)
-        val radii = if (draft.cornerRadii.size == 4) draft.cornerRadii else autoRadii
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StudioChip("CORNER SCULPT", draft.cornerRadii.size == 4) {
-                onDraft(
-                    draft.copy(
-                        cornerRadii = if (draft.cornerRadii.size == 4) emptyList() else autoRadii
-                    )
-                )
-            }
-            StudioChip("RESET", false) { onResetCorners() }
-        }
-        Spacer(Modifier.height(7.dp))
-        listOf("TOP LEFT", "TOP RIGHT", "BOTTOM RIGHT", "BOTTOM LEFT").forEachIndexed { index, label ->
-            StudioSlider(
-                label = label,
-                value = radii[index],
-                range = 0f..72f,
-                suffix = "dp"
-            ) { value ->
-                val next = radii.toMutableList()
-                next[index] = value
-                onDraft(draft.copy(cornerRadii = next))
-            }
-        }
-        StudioSlider(
-            label = "EDGE CROP",
-            value = draft.cropInset,
-            range = 0f..24f,
-            suffix = "dp"
-        ) { onDraft(draft.copy(cropInset = it)) }
-        StudioSlider(
-            label = "INNER BEVEL",
-            value = draft.bevelDepth,
-            range = 0.25f..2.5f,
-            suffix = "×"
-        ) { onDraft(draft.copy(bevelDepth = it)) }
-        StudioSlider(
-            label = "ELEVATION",
-            value = draft.elevation,
-            range = 0.25f..3f,
-            suffix = "×"
-        ) { onDraft(draft.copy(elevation = it)) }
-        StudioSlider(
-            label = "ROTATION",
-            value = draft.rotation,
-            range = 0f..360f,
-            suffix = "°"
-        ) { onDraft(draft.copy(rotation = it)) }
+        Spacer(Modifier.height(12.dp))
+        content()
     }
 }
 
 @Composable
 private fun IrTab(
     zone: ButtonZone,
+    signal: IrSignal?,
     learning: Boolean,
     parseMessage: String?,
     manualText: String,
@@ -980,7 +1023,90 @@ private fun IrTab(
     onLearn: () -> Unit,
     onClear: () -> Unit
 ) {
-    EditorSection("MANUAL IR ENTRY · ${zone.label}") {
+    var codeMode by remember(zone) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.verticalGradient(listOf(Graphite, Color(0xFF12110E))))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(SignalOrange)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = zone.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ink
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "ASSIGNED SIGNAL",
+                style = MaterialTheme.typography.labelSmall,
+                color = Cream.copy(alpha = 0.42f)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = signal?.hexCode?.takeIf { it.isNotBlank() }
+                ?: signal?.pattern?.let { "${it.size} PULSES" }
+                ?: "NO SIGNAL ASSIGNED",
+            style = MaterialTheme.typography.titleMedium,
+            color = Cream
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = signal?.let {
+                "${it.frequencyHz / 1000}.${(it.frequencyHz % 1000) / 100} kHz · ${it.pattern.size} pulses"
+            } ?: "TAP CODE TO ASSIGN A PRESET OR RAW PATTERN",
+            style = MaterialTheme.typography.labelSmall,
+            color = Cream.copy(alpha = 0.45f)
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionKey(
+            label = if (learning) "LISTENING…" else "CAPTURE",
+            color = Mustard,
+            textColor = Ink,
+            muted = false,
+            hapticsEnabled = true,
+            enabled = !learning,
+            loading = learning,
+            modifier = Modifier.weight(1f),
+            onClick = onLearn
+        )
+        ActionKey(
+            label = "CODE",
+            color = if (codeMode) Ink else PaperDeep,
+            textColor = if (codeMode) Cream else Ink,
+            muted = false,
+            hapticsEnabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = { codeMode = !codeMode }
+        )
+        ActionKey(
+            label = "CLEAR",
+            color = PaperDeep,
+            textColor = Ink,
+            muted = false,
+            hapticsEnabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = onClear
+        )
+    }
+
+    if (codeMode) {
+        Spacer(Modifier.height(12.dp))
         StudioField(
             value = manualText,
             onValueChange = onManualText,
@@ -988,39 +1114,14 @@ private fun IrTab(
             placeholder = "0x20DF10EF · 0000 006D … · 9000, 4500 …"
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionKey(
-                label = "ASSIGN",
-                color = SignalOrange,
-                textColor = Ink,
-                muted = false,
-                hapticsEnabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = onApply
-            )
-            ActionKey(
-                label = "CLEAR",
-                color = PaperDeep,
-                textColor = Ink,
-                muted = false,
-                hapticsEnabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = onClear
-            )
-        }
-    }
-
-    EditorSection("CAPTURE · ${zone.label}") {
         ActionKey(
-            label = if (learning) "LISTENING…" else "POINT REMOTE & CAPTURE",
-            color = Mustard,
+            label = "ASSIGN TO ${zone.label}",
+            color = SignalOrange,
             textColor = Ink,
             muted = false,
             hapticsEnabled = true,
-            enabled = !learning,
-            loading = learning,
             modifier = Modifier.fillMaxWidth(),
-            onClick = onLearn
+            onClick = onApply
         )
     }
 
@@ -1113,38 +1214,6 @@ private fun InspectorSegment(
                 color = if (active) Cream else Ink
             )
         }
-    }
-}
-
-@Composable
-private fun EditorSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(Modifier.padding(top = 22.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(SignalOrange)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = Ink.copy(alpha = 0.7f)
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(1.dp)
-                    .background(Hairline.copy(alpha = 0.55f))
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        content()
     }
 }
 

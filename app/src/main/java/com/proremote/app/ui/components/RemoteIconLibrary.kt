@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
@@ -136,6 +137,7 @@ val UtilityIcons: List<RemoteSymbol> = listOf(
     RemoteSymbol("more", "MORE", "UTILITY", Icons.Rounded.MoreVert),
     RemoteSymbol("dropdown", "DOWN", "UTILITY", Icons.Rounded.ArrowDropDown),
     RemoteSymbol("check", "CHECK", "UTILITY", Icons.Rounded.Check),
+    RemoteSymbol("copy", "COPY", "UTILITY", Icons.Rounded.ContentCopy),
     RemoteSymbol("close", "CLOSE", "UTILITY", Icons.Rounded.Close),
     RemoteSymbol("delete", "DELETE", "UTILITY", Icons.Rounded.Delete),
     RemoteSymbol("edit", "EDIT", "UTILITY", Icons.Rounded.Edit)
