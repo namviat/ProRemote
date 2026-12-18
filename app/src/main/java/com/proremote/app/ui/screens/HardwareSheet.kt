@@ -222,9 +222,9 @@ fun HardwareSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Paper)
-                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperLight)
+                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -251,9 +251,9 @@ fun HardwareSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Paper)
-                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperLight)
+                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -323,9 +323,9 @@ private fun StatusTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (active) Ink else Paper)
-            .border(1.dp, if (active) Ink else Hairline, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (active) Ink else PaperLight)
+            .border(1.dp, if (active) Ink else Hairline, RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {
         Text(
@@ -355,9 +355,9 @@ private fun HardwareCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Paper)
-            .border(1.dp, Hairline, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(PaperLight)
+            .border(1.dp, Hairline.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

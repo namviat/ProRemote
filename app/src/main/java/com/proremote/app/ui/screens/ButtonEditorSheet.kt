@@ -1305,7 +1305,7 @@ private fun ActionKey(
 ) {
     TactileSurface(
         modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = color,
         muted = muted,
         hapticsEnabled = hapticsEnabled,

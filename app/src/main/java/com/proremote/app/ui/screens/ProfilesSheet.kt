@@ -245,11 +245,22 @@ fun ProfilesSheet(
 
             if (activeProfile != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "REMOTE CHASSIS FINISH",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Ink.copy(alpha = 0.5f)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "REMOTE CHASSIS FINISH",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Ink.copy(alpha = 0.5f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = activeProfile.chassis.name
+                            .replace(Regex("([A-Z])"), " $1")
+                            .trim()
+                            .uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SignalOrange
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
@@ -286,9 +297,9 @@ fun ProfilesSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Paper)
-                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperLight)
+                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -315,9 +326,9 @@ fun ProfilesSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Paper)
-                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperLight)
+                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
