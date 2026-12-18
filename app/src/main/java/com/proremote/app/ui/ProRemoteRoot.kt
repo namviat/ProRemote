@@ -880,8 +880,8 @@ private fun StudioDock(
                         .background(Hairline)
                 )
                 DockKey("DUP", "copy", false, muted, hapticsEnabled, onDuplicate)
-                DockKey("BACK", "down", false, muted, hapticsEnabled) { onLayer(false) }
-                DockKey("FRONT", "up", false, muted, hapticsEnabled) { onLayer(true) }
+                DockKey("BACK", "down", false, muted, hapticsEnabled, onClick = { onLayer(false) })
+                DockKey("FRONT", "up", false, muted, hapticsEnabled, onClick = { onLayer(true) })
                 DockKey("DEL", "delete", false, muted, hapticsEnabled, onDelete, danger = true)
             }
         }
