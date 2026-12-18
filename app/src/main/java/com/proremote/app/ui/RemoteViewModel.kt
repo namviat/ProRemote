@@ -19,6 +19,7 @@ import com.proremote.app.data.RemoteProfile
 import com.proremote.app.data.defaultHeight
 import com.proremote.app.data.defaultWidth
 import com.proremote.app.data.directionKeys
+import com.proremote.app.data.zoneForDirection
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrHardwareManager
 import com.proremote.app.ir.LearnOutcome
@@ -475,32 +476,40 @@ class RemoteViewModel(
         }
     }
 
-    fun fire(button: RemoteButton, direction: String = DPadDirection.Ok) {
-        val signal = button.signalFor(direction)
+    fun fire(button: RemoteButton, direction: String = DPadDirection.Ok, repeat: Boolean = false) {
+        val signal = button.signalForZone(zoneForDirection(direction))
         if (signal == null) {
-            notify("Assign an IR signal to ${button.label} · ${DPadDirection.label(direction)} first.")
+            if (!repeat) {
+                notify("Assign an IR signal to ${button.label} · ${DPadDirection.label(direction)} first.")
+            }
             return
         }
-        fireSignal(signal, announceSuccess = false)
+        fireSignal(signal, announceSuccess = false, silent = repeat)
     }
 
     fun testFire(signal: IrSignal) {
         fireSignal(signal, announceSuccess = true)
     }
 
-    private fun fireSignal(signal: IrSignal, announceSuccess: Boolean) {
+    private fun fireSignal(
+        signal: IrSignal,
+        announceSuccess: Boolean,
+        silent: Boolean = false
+    ) {
         viewModelScope.launch {
             val preference = store.value.settings.outputPreference
             val outcome = withContext(Dispatchers.IO) { hardware.transmit(signal, preference) }
-            when (outcome) {
-                is TransmitOutcome.Sent -> if (announceSuccess) {
-                    notify("IR fired · ${outcome.route}")
+            if (!silent) {
+                when (outcome) {
+                    is TransmitOutcome.Sent -> if (announceSuccess) {
+                        notify("IR fired · ${outcome.route}")
+                    }
+                    is TransmitOutcome.NeedsPermission -> notify(outcome.message)
+                    is TransmitOutcome.Unavailable -> notify(outcome.message)
+                    is TransmitOutcome.Failed -> notify(outcome.message)
                 }
-                is TransmitOutcome.NeedsPermission -> notify(outcome.message)
-                is TransmitOutcome.Unavailable -> notify(outcome.message)
-                is TransmitOutcome.Failed -> notify(outcome.message)
+                refreshHardware()
             }
-            refreshHardware()
         }
     }
 

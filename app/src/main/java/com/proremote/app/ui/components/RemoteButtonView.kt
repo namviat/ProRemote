@@ -4,9 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -38,13 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,13 +55,60 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.proremote.app.data.ButtonElement
 import com.proremote.app.data.ButtonShape
-import com.proremote.app.data.DPadDirection
+import com.proremote.app.data.ButtonZone
 import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteButton
+import com.proremote.app.data.ZoneConfig
+import com.proremote.app.data.directionKey
+import com.proremote.app.data.zoneLayout
 import com.proremote.app.ui.theme.SignalOrange
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 private enum class PadStyle { Solid, Ring, Cross }
+
+/**
+ * Resolves a pointer position to a [ButtonZone].
+ *
+ * Offsets arrive in the button's local coordinate space: Compose applies the
+ * inverse of the button's rotation transform during hit-testing, so the math
+ * here is already rotation-aware even though it works on unrotated offsets.
+ */
+fun resolveButtonZone(
+    position: Offset,
+    size: Size,
+    shape: ButtonShape,
+    centerRadiusRatio: Float = 0.34f
+): ButtonZone? {
+    if (size.width <= 0f || size.height <= 0f) return null
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val dx = position.x - cx
+    val dy = position.y - cy
+    return when (shape) {
+        ButtonShape.VerticalRocker ->
+            if (position.y < cy) ButtonZone.UP else ButtonZone.DOWN
+        ButtonShape.HorizontalPill ->
+            if (position.x < cx) ButtonZone.LEFT else ButtonZone.RIGHT
+        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad, ButtonShape.SculptedPlus -> {
+            val nx = dx / cx
+            val ny = dy / cy
+            val radius = kotlin.math.hypot(nx, ny)
+            if (radius <= centerRadiusRatio) {
+                ButtonZone.CENTER
+            } else {
+                val angle = Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat()
+                when {
+                    angle in -135f..-45f -> ButtonZone.UP
+                    angle in -45f..45f -> ButtonZone.RIGHT
+                    angle in 45f..135f -> ButtonZone.DOWN
+                    else -> ButtonZone.LEFT
+                }
+            }
+        }
+        else -> ButtonZone.CENTER
+    }
+}
 
 @Composable
 fun RemoteButtonView(
@@ -70,23 +119,107 @@ fun RemoteButtonView(
     selected: Boolean,
     onFire: (String) -> Unit,
     onSelect: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFireRepeat: ((String) -> Unit)? = null,
+    zoneSelectionMode: Boolean = false,
+    onZoneSelected: (ButtonZone) -> Unit = {},
+    highlightedZone: ButtonZone? = null
 ) {
     val shape = remoteButtonShape(button)
     val color = Color(button.color)
     val ink = Color(button.textColor)
-    val primaryClick: () -> Unit = if (editMode) {
-        onSelect
+    val zones = button.shape.zoneLayout
+    val multiZone = zones.size > 1
+    var pressedZone by remember(button.id) { mutableStateOf<ButtonZone?>(null) }
+    val feedback = LocalTactileFeedback.current
+    val zoneInteractive = multiZone && (zoneSelectionMode || !editMode)
+
+    val tiltX by animateFloatAsState(
+        targetValue = when (pressedZone) {
+            ButtonZone.UP -> 7f
+            ButtonZone.DOWN -> -7f
+            else -> 0f
+        },
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 800f),
+        label = "zone-tilt-x"
+    )
+    val tiltY by animateFloatAsState(
+        targetValue = when (pressedZone) {
+            ButtonZone.LEFT -> -7f
+            ButtonZone.RIGHT -> 7f
+            else -> 0f
+        },
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 800f),
+        label = "zone-tilt-y"
+    )
+
+    val zoneGesture = if (zoneInteractive) {
+        Modifier.pointerInput(button.id, button.shape, zoneSelectionMode) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                var zone = resolveButtonZone(down.position, Size(size.width.toFloat(), size.height.toFloat()), button.shape)
+
+                fun press(next: ButtonZone?) {
+                    pressedZone = next
+                    if (next == null) return
+                    feedback?.press(muted, hapticsEnabled)
+                    if (zoneSelectionMode) {
+                        onZoneSelected(next)
+                    } else {
+                        onFire(next.directionKey)
+                    }
+                }
+
+                press(zone)
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                    val next = resolveButtonZone(change.position, Size(size.width.toFloat(), size.height.toFloat()), button.shape)
+                    if (next != zone) {
+                        feedback?.release(muted, hapticsEnabled)
+                        zone = next
+                        press(zone)
+                    }
+                }
+                if (zone != null) feedback?.release(muted, hapticsEnabled)
+                pressedZone = null
+            }
+        }
     } else {
-        when (button.shape) {
-            ButtonShape.VerticalRocker -> ({ onFire(DPadDirection.Up) })
-            ButtonShape.HorizontalPill -> ({ onFire(DPadDirection.Left) })
-            else -> ({ onFire(DPadDirection.Ok) })
+        Modifier
+    }
+
+    LaunchedEffect(pressedZone, zoneSelectionMode) {
+        val zone = pressedZone ?: return@LaunchedEffect
+        if (zoneSelectionMode || !zone.isDirectional) return@LaunchedEffect
+        delay(420)
+        while (true) {
+            val repeat = onFireRepeat
+            if (repeat != null) repeat(zone.directionKey) else onFire(zone.directionKey)
+            delay(120)
+        }
+    }
+
+    val primaryClick: (() -> Unit)? = when {
+        editMode -> onSelect
+        multiZone -> null
+        else -> {
+            val zone = zones.firstOrNull() ?: ButtonZone.CENTER
+            { onFire(zone.directionKey) }
         }
     }
 
     TactileSurface(
-        modifier = modifier,
+        modifier = modifier
+            .graphicsLayer {
+                rotationX = tiltX
+                rotationY = tiltY
+                cameraDistance = 14f * density
+            }
+            .then(zoneGesture),
         shape = shape,
         color = color,
         muted = muted,
@@ -94,6 +227,7 @@ fun RemoteButtonView(
         elevation = (button.elevation.coerceIn(0.25f, 3f) * 8f).dp,
         bevelDepth = button.bevelDepth,
         glossy = button.glossy,
+        pressedScale = if (multiZone) 1f else 0.94f,
         onClick = primaryClick
     ) {
         Box(
@@ -104,21 +238,28 @@ fun RemoteButtonView(
         ) {
             when (button.shape) {
                 ButtonShape.DPad -> DirectionalPadContent(
-                    ink, editMode, muted, hapticsEnabled, onFire, PadStyle.Solid
+                    button, ink, pressedZone, PadStyle.Solid
                 )
                 ButtonShape.RingDPad -> DirectionalPadContent(
-                    ink, editMode, muted, hapticsEnabled, onFire, PadStyle.Ring
+                    button, ink, pressedZone, PadStyle.Ring
                 )
                 ButtonShape.CrossDPad -> DirectionalPadContent(
-                    ink, editMode, muted, hapticsEnabled, onFire, PadStyle.Cross
+                    button, ink, pressedZone, PadStyle.Cross
                 )
-                ButtonShape.VerticalRocker -> VerticalRockerContent(
-                    button, ink, editMode, muted, hapticsEnabled, onFire
+                ButtonShape.VerticalRocker -> RockerContent(
+                    button, ink, pressedZone, vertical = true
                 )
-                ButtonShape.HorizontalPill -> HorizontalPillContent(
-                    button, ink, editMode, muted, hapticsEnabled, onFire
+                ButtonShape.HorizontalPill -> RockerContent(
+                    button, ink, pressedZone, vertical = false
                 )
                 else -> StandardButtonContent(button, ink)
+            }
+
+            if (pressedZone != null) {
+                pressedZone?.let { ZonePressOverlay(zone = it) }
+            }
+            if (highlightedZone != null && multiZone) {
+                ZoneSelectionOutline(zone = highlightedZone)
             }
 
             button.elements.forEach { element ->
@@ -145,6 +286,10 @@ fun RemoteButtonView(
 
 @Composable
 private fun StandardButtonContent(button: RemoteButton, ink: Color) {
+    val center = button.zones[ButtonZone.CENTER]
+    val label = center?.label ?: button.label
+    val icon = center?.symbol ?: button.icon
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -158,8 +303,8 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
             ButtonShape.CapsulePill,
             ButtonShape.RoundedRectangle
         )
-        val symbol = if (button.icon.isBlank()) null else remoteSymbol(button.icon)
-        val hasLabel = button.label.isNotBlank() || button.secondaryLabel.isNotBlank()
+        val symbol = if (icon.isBlank()) null else remoteSymbol(icon)
+        val hasLabel = label.isNotBlank() || button.secondaryLabel.isNotBlank()
         val textStyle = MaterialTheme.typography.labelSmall.copy(
             fontSize = button.textSize.sp,
             fontWeight = if (button.textBold) FontWeight.Bold else FontWeight.Normal,
@@ -167,11 +312,11 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
             color = ink
         )
         val labelBlock: @Composable () -> Unit = {
-            LabelBlock(button, textStyle, ink)
+            LabelBlock(button.copy(label = label), textStyle, ink)
         }
 
         when {
-            button.icon == "text" -> labelBlock()
+            icon == "text" -> labelBlock()
             symbol != null && hasLabel && wide -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
@@ -181,7 +326,7 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
                     glyph = symbol.glyph,
                     ink = ink,
                     size = iconSize.coerceAtMost(24.dp),
-                    contentDescription = button.label
+                    contentDescription = label
                 )
                 Spacer(Modifier.width(7.dp))
                 labelBlock()
@@ -192,7 +337,7 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
                     glyph = symbol.glyph,
                     ink = ink,
                     size = iconSize,
-                    contentDescription = button.label
+                    contentDescription = label
                 )
                 Spacer(Modifier.height(3.dp))
                 labelBlock()
@@ -202,7 +347,7 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
                 glyph = symbol.glyph,
                 ink = ink,
                 size = iconSize,
-                contentDescription = button.label
+                contentDescription = label
             )
             hasLabel -> labelBlock()
         }
@@ -315,11 +460,9 @@ private fun SymbolMark(
 
 @Composable
 private fun DirectionalPadContent(
+    button: RemoteButton,
     ink: Color,
-    editMode: Boolean,
-    muted: Boolean,
-    hapticsEnabled: Boolean,
-    onFire: (String) -> Unit,
+    pressedZone: ButtonZone?,
     style: PadStyle
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -380,154 +523,128 @@ private fun DirectionalPadContent(
             }
         }
 
-        DirectionHub(
+        ZoneMark(
+            button = button,
+            zone = ButtonZone.UP,
+            ink = ink,
+            pressedZone = pressedZone,
+            defaultIcon = "up",
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.32f),
-            enabled = !editMode,
-            muted = muted,
-            hapticsEnabled = hapticsEnabled,
-            onClick = { onFire(DPadDirection.Up) }
-        ) { DirectionIcon("up", ink) }
-
-        DirectionHub(
+                .fillMaxHeight(0.32f)
+        )
+        ZoneMark(
+            button = button,
+            zone = ButtonZone.DOWN,
+            ink = ink,
+            pressedZone = pressedZone,
+            defaultIcon = "down",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.32f),
-            enabled = !editMode,
-            muted = muted,
-            hapticsEnabled = hapticsEnabled,
-            onClick = { onFire(DPadDirection.Down) }
-        ) { DirectionIcon("down", ink) }
-
-        DirectionHub(
+                .fillMaxHeight(0.32f)
+        )
+        ZoneMark(
+            button = button,
+            zone = ButtonZone.LEFT,
+            ink = ink,
+            pressedZone = pressedZone,
+            defaultIcon = "left",
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .fillMaxWidth(0.32f),
-            enabled = !editMode,
-            muted = muted,
-            hapticsEnabled = hapticsEnabled,
-            onClick = { onFire(DPadDirection.Left) }
-        ) { DirectionIcon("left", ink) }
-
-        DirectionHub(
+                .fillMaxWidth(0.32f)
+        )
+        ZoneMark(
+            button = button,
+            zone = ButtonZone.RIGHT,
+            ink = ink,
+            pressedZone = pressedZone,
+            defaultIcon = "right",
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.32f),
-            enabled = !editMode,
-            muted = muted,
-            hapticsEnabled = hapticsEnabled,
-            onClick = { onFire(DPadDirection.Right) }
-        ) { DirectionIcon("right", ink) }
+                .fillMaxWidth(0.32f)
+        )
 
-        Box(
+        CenterCap(
+            button = button,
+            ink = ink,
+            pressedZone = pressedZone,
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxSize(0.33f)
-                .clip(CircleShape)
-                .background(ink.copy(alpha = 0.10f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "OK",
-                color = ink.copy(alpha = 0.85f),
-                style = MaterialTheme.typography.labelSmall
-            )
-        }
+        )
     }
 }
 
 @Composable
-private fun VerticalRockerContent(
+private fun RockerContent(
     button: RemoteButton,
     ink: Color,
-    editMode: Boolean,
-    muted: Boolean,
-    hapticsEnabled: Boolean,
-    onFire: (String) -> Unit
+    pressedZone: ButtonZone?,
+    vertical: Boolean
 ) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            DirectionHub(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                enabled = !editMode,
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = { onFire(DPadDirection.Up) }
-            ) { DirectionIcon("up", ink) }
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(ink.copy(alpha = 0.10f))
-            )
-
-            DirectionHub(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                enabled = !editMode,
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = { onFire(DPadDirection.Down) }
-            ) { DirectionIcon("down", ink) }
-        }
-
-        if (button.label.isNotBlank()) {
-            Text(
-                text = button.label,
-                color = ink.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HorizontalPillContent(
-    button: RemoteButton,
-    ink: Color,
-    editMode: Boolean,
-    muted: Boolean,
-    hapticsEnabled: Boolean,
-    onFire: (String) -> Unit
-) {
-    Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            DirectionHub(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(1f),
-                enabled = !editMode,
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = { onFire(DPadDirection.Left) }
-            ) { DirectionIcon("left", ink) }
-
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .width(1.dp)
-                    .background(ink.copy(alpha = 0.10f))
-            )
-
-            DirectionHub(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(1f),
-                enabled = !editMode,
-                muted = muted,
-                hapticsEnabled = hapticsEnabled,
-                onClick = { onFire(DPadDirection.Right) }
-            ) { DirectionIcon("right", ink) }
+        if (vertical) {
+            Column(Modifier.fillMaxSize()) {
+                ZoneMark(
+                    button = button,
+                    zone = ButtonZone.UP,
+                    ink = ink,
+                    pressedZone = pressedZone,
+                    defaultIcon = "up",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(ink.copy(alpha = 0.10f))
+                )
+                ZoneMark(
+                    button = button,
+                    zone = ButtonZone.DOWN,
+                    ink = ink,
+                    pressedZone = pressedZone,
+                    defaultIcon = "down",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                ZoneMark(
+                    button = button,
+                    zone = ButtonZone.LEFT,
+                    ink = ink,
+                    pressedZone = pressedZone,
+                    defaultIcon = "left",
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .weight(1f)
+                )
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .width(1.dp)
+                        .background(ink.copy(alpha = 0.10f))
+                )
+                ZoneMark(
+                    button = button,
+                    zone = ButtonZone.RIGHT,
+                    ink = ink,
+                    pressedZone = pressedZone,
+                    defaultIcon = "right",
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .weight(1f)
+                )
+            }
         }
 
         if (button.label.isNotBlank()) {
@@ -539,69 +656,245 @@ private fun HorizontalPillContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 34.dp)
+                    .padding(horizontal = 30.dp)
             )
         }
     }
 }
 
 @Composable
-private fun DirectionIcon(direction: String, tint: Color) {
-    Icon(
-        imageVector = remoteIcon(direction),
-        contentDescription = direction,
-        tint = tint,
-        modifier = Modifier.size(20.dp)
+private fun ZoneMark(
+    button: RemoteButton,
+    zone: ButtonZone,
+    ink: Color,
+    pressedZone: ButtonZone?,
+    defaultIcon: String,
+    modifier: Modifier = Modifier
+) {
+    val config = button.zones[zone]
+    val pressed = pressedZone == zone
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.82f else 1f,
+        animationSpec = spring(dampingRatio = 0.4f, stiffness = 900f),
+        label = "zone-scale-${zone.name}"
     )
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        ZoneMarkContent(config, defaultIcon, ink)
+    }
 }
 
 @Composable
-private fun DirectionHub(
-    modifier: Modifier,
-    enabled: Boolean,
-    muted: Boolean,
-    hapticsEnabled: Boolean,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    if (!enabled) {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) { content() }
-        return
-    }
-
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val feedback = LocalTactileFeedback.current
-    var wasPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = 0.4f, stiffness = 900f),
-        label = "hub-scale"
-    )
-
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            feedback?.press(muted, hapticsEnabled)
-        } else if (wasPressed) {
-            feedback?.release(muted, hapticsEnabled)
+private fun ZoneMarkContent(config: ZoneConfig?, defaultIcon: String, ink: Color) {
+    val label = config?.label
+    val symbol = config?.symbol
+    when {
+        !label.isNullOrBlank() -> Text(
+            text = label,
+            color = ink.copy(alpha = 0.86f),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        !symbol.isNullOrBlank() -> {
+            val resolved = remoteSymbol(symbol)
+            SymbolMark(
+                symbol = resolved,
+                glyph = resolved?.glyph,
+                ink = ink.copy(alpha = 0.86f),
+                size = 20.dp,
+                contentDescription = symbol
+            )
         }
-        wasPressed = pressed
+        else -> Icon(
+            imageVector = remoteIcon(defaultIcon),
+            contentDescription = defaultIcon,
+            tint = ink.copy(alpha = 0.86f),
+            modifier = Modifier.size(20.dp)
+        )
     }
+}
 
+@Composable
+private fun CenterCap(
+    button: RemoteButton,
+    ink: Color,
+    pressedZone: ButtonZone?,
+    modifier: Modifier = Modifier
+) {
+    val config = button.zones[ButtonZone.CENTER]
+    val pressed = pressedZone == ButtonZone.CENTER
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.78f else 1f,
+        animationSpec = spring(dampingRatio = 0.4f, stiffness = 900f),
+        label = "center-cap-scale"
+    )
     Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
+            .clip(CircleShape)
+            .background(ink.copy(alpha = if (pressed) 0.18f else 0.10f)),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        if (config?.label.isNullOrBlank() && config?.symbol.isNullOrBlank()) {
+            Text(
+                text = "OK",
+                color = ink.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelSmall
+            )
+        } else {
+            ZoneMarkContent(config, "ok", ink)
+        }
+    }
+}
+
+@Composable
+private fun ZonePressOverlay(zone: ButtonZone) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val white = Color.White
+        when (zone) {
+            ButtonZone.UP -> drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(white.copy(alpha = 0.20f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.55f
+                ),
+                size = Size(w, h * 0.55f)
+            )
+            ButtonZone.DOWN -> drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Transparent, white.copy(alpha = 0.20f)),
+                    startY = h * 0.45f,
+                    endY = h
+                ),
+                topLeft = Offset(0f, h * 0.45f),
+                size = Size(w, h * 0.55f)
+            )
+            ButtonZone.LEFT -> drawRect(
+                brush = Brush.horizontalGradient(
+                    listOf(white.copy(alpha = 0.20f), Color.Transparent),
+                    startX = 0f,
+                    endX = w * 0.55f
+                ),
+                size = Size(w * 0.55f, h)
+            )
+            ButtonZone.RIGHT -> drawRect(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, white.copy(alpha = 0.20f)),
+                    startX = w * 0.45f,
+                    endX = w
+                ),
+                topLeft = Offset(w * 0.45f, 0f),
+                size = Size(w * 0.55f, h)
+            )
+            ButtonZone.CENTER -> {
+                drawCircle(
+                    color = white.copy(alpha = 0.16f),
+                    radius = min(w, h) * 0.18f
+                )
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.14f),
+                    radius = min(w, h) * 0.20f,
+                    style = Stroke(width = min(w, h) * 0.02f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoneSelectionOutline(zone: ButtonZone) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val color = SignalOrange
+        val stroke = Stroke(width = 2.dp.toPx())
+        val inset = 3.dp.toPx()
+        when (zone) {
+            ButtonZone.UP -> {
+                drawRoundRect(
+                    color = color.copy(alpha = 0.16f),
+                    topLeft = Offset(w * 0.2f, inset),
+                    size = Size(w * 0.6f, h * 0.34f),
+                    cornerRadius = CornerRadius(h * 0.1f)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.2f, inset),
+                    size = Size(w * 0.6f, h * 0.34f),
+                    cornerRadius = CornerRadius(h * 0.1f),
+                    style = stroke
+                )
+            }
+            ButtonZone.DOWN -> {
+                val top = h * 0.66f
+                drawRoundRect(
+                    color = color.copy(alpha = 0.16f),
+                    topLeft = Offset(w * 0.2f, top),
+                    size = Size(w * 0.6f, h * 0.34f - inset),
+                    cornerRadius = CornerRadius(h * 0.1f)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.2f, top),
+                    size = Size(w * 0.6f, h * 0.34f - inset),
+                    cornerRadius = CornerRadius(h * 0.1f),
+                    style = stroke
+                )
+            }
+            ButtonZone.LEFT -> {
+                drawRoundRect(
+                    color = color.copy(alpha = 0.16f),
+                    topLeft = Offset(inset, h * 0.2f),
+                    size = Size(w * 0.34f, h * 0.6f),
+                    cornerRadius = CornerRadius(w * 0.1f)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(inset, h * 0.2f),
+                    size = Size(w * 0.34f, h * 0.6f),
+                    cornerRadius = CornerRadius(w * 0.1f),
+                    style = stroke
+                )
+            }
+            ButtonZone.RIGHT -> {
+                val left = w * 0.66f
+                drawRoundRect(
+                    color = color.copy(alpha = 0.16f),
+                    topLeft = Offset(left, h * 0.2f),
+                    size = Size(w * 0.34f - inset, h * 0.6f),
+                    cornerRadius = CornerRadius(w * 0.1f)
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(left, h * 0.2f),
+                    size = Size(w * 0.34f - inset, h * 0.6f),
+                    cornerRadius = CornerRadius(w * 0.1f),
+                    style = stroke
+                )
+            }
+            ButtonZone.CENTER -> {
+                drawCircle(
+                    color = color.copy(alpha = 0.16f),
+                    radius = min(w, h) * 0.17f
+                )
+                drawCircle(
+                    color = color,
+                    radius = min(w, h) * 0.17f,
+                    style = stroke
+                )
+            }
+        }
     }
 }
 

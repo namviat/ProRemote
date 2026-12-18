@@ -101,6 +101,7 @@ fun StudioCanvas(
     onDeleteElement: (String, String) -> Unit,
     onDeleteButton: (String) -> Unit,
     onFire: (RemoteButton, String) -> Unit,
+    onFireRepeat: (RemoteButton, String) -> Unit = onFire,
     modifier: Modifier = Modifier
 ) {
     val chassis = profile?.chassis ?: ChassisFinish.MatteCream
@@ -169,7 +170,8 @@ fun StudioCanvas(
                     onDeleteElement = onDeleteElement,
                     onDeleteButton = onDeleteButton,
                     onGuides = { guides = it },
-                    onFire = onFire
+                    onFire = onFire,
+                    onFireRepeat = onFireRepeat
                 )
             }
 
@@ -265,7 +267,8 @@ private fun CanvasButton(
     onDeleteElement: (String, String) -> Unit,
     onDeleteButton: (String) -> Unit,
     onGuides: (List<AlignmentGuide>) -> Unit,
-    onFire: (RemoteButton, String) -> Unit
+    onFire: (RemoteButton, String) -> Unit,
+    onFireRepeat: (RemoteButton, String) -> Unit
 ) {
     val density = LocalDensity.current
     val densityValue = density.density
@@ -418,6 +421,7 @@ private fun CanvasButton(
                 editMode = editMode,
                 selected = selected,
                 onFire = { direction -> onFire(button, direction) },
+                onFireRepeat = { direction -> onFireRepeat(button, direction) },
                 onSelect = {
                     if (editMode) {
                         if (selected) onOpenEditor() else onSelect()

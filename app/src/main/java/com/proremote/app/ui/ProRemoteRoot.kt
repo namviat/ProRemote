@@ -129,6 +129,9 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     },
                     onDeleteButton = { viewModel.deleteButton(it) },
                     onFire = { button, direction -> viewModel.fire(button, direction) },
+                    onFireRepeat = { button, direction ->
+                        viewModel.fire(button, direction, repeat = true)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 6.dp)

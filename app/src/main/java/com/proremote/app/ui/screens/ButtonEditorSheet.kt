@@ -63,13 +63,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.proremote.app.data.ButtonElement
 import com.proremote.app.data.ButtonShape
-import com.proremote.app.data.DPadDirection
+import com.proremote.app.data.ButtonZone
 import com.proremote.app.data.ElementKind
 import com.proremote.app.data.IrSignal
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.defaultHeight
 import com.proremote.app.data.defaultWidth
-import com.proremote.app.data.directionKeys
+import com.proremote.app.data.zoneLayout
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrCodec
 import com.proremote.app.ir.IrParseResult
@@ -110,7 +110,9 @@ fun ButtonEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember(button.id) { mutableStateOf(button) }
     var tab by remember(button.id) { mutableStateOf("STYLE") }
-    var direction by remember(button.id) { mutableStateOf(defaultDirection(button.shape)) }
+    var activeZone by remember(button.id) {
+        mutableStateOf(defaultZone(button.shape))
+    }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -132,14 +134,14 @@ fun ButtonEditorSheet(
     var manualSignalText by remember(button.id) { mutableStateOf("") }
     var parseMessage by remember(button.id) { mutableStateOf<String?>(null) }
 
-    val directions = draft.shape.directionKeys()
+    val zones = draft.shape.zoneLayout
 
     LaunchedEffect(draft.shape) {
-        if (direction !in directions) direction = defaultDirection(draft.shape)
+        if (activeZone !in zones) activeZone = defaultZone(draft.shape)
     }
 
-    LaunchedEffect(button.id, direction) {
-        val signal = directSignal(draft, direction)
+    LaunchedEffect(button.id, activeZone) {
+        val signal = draft.signalForZone(activeZone)
         manualSignalText = signal?.hexCode?.takeIf { it.isNotBlank() }
             ?: signal?.pattern?.joinToString(", ").orEmpty()
         parseMessage = null
@@ -174,7 +176,7 @@ fun ButtonEditorSheet(
     }
 
     fun applySignal(signal: IrSignal?) {
-        updateDraft(draft.withSignal(direction, signal))
+        updateDraft(draft.withZoneSignal(activeZone, signal))
         if (signal != null) {
             manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
                 ?: signal.pattern.joinToString(", ")
@@ -190,7 +192,7 @@ fun ButtonEditorSheet(
         }
         return when (val result = IrCodec.parseAny(text)) {
             is IrParseResult.Success -> {
-                updateDraft(draft.withSignal(direction, result.signal))
+                updateDraft(draft.withZoneSignal(activeZone, result.signal))
                 if (announce) {
                     parseMessage = "ASSIGNED · ${result.signal.frequencyHz / 1000} kHz"
                 }
@@ -204,12 +206,12 @@ fun ButtonEditorSheet(
     }
 
     fun launchLearn() {
-        val target = direction
+        val target = activeZone
         scope.launch {
             val outcome = onLearn()
             when (outcome) {
                 is LearnOutcome.Learned -> {
-                    updateDraft(draft.withSignal(target, outcome.signal))
+                    updateDraft(draft.withZoneSignal(target, outcome.signal))
                     manualSignalText = outcome.signal.hexCode?.takeIf { it.isNotBlank() }
                         ?: outcome.signal.pattern.joinToString(", ")
                     parseMessage = "LEARNED · ${outcome.receiver}"
@@ -310,12 +312,26 @@ fun ButtonEditorSheet(
                         selected = false,
                         onFire = {},
                         onSelect = {},
+                        zoneSelectionMode = zones.size > 1,
+                        onZoneSelected = { activeZone = it },
+                        highlightedZone = if (zones.size > 1) activeZone else null,
                         modifier = Modifier
                             .size(
                                 width = draft.width.coerceIn(64f, 230f).dp,
                                 height = draft.height.coerceIn(48f, 190f).dp
                             )
                             .rotate(draft.rotation)
+                    )
+                }
+
+                if (zones.size > 1) {
+                    Spacer(Modifier.height(10.dp))
+                    ZoneSelector(
+                        button = draft,
+                        activeZone = activeZone,
+                        muted = muted,
+                        hapticsEnabled = hapticsEnabled,
+                        onZone = { activeZone = it }
                     )
                 }
 
@@ -395,13 +411,13 @@ fun ButtonEditorSheet(
                         applyHsl()
                     },
                     onSwatch = { color -> setTargetColor(color) },
-                    onResetCorners = { updateDraft(draft.copy(cornerRadii = emptyList())) }
+                    onResetCorners = { updateDraft(draft.copy(cornerRadii = emptyList())) },
+                    activeZone = activeZone,
+                    zoneCount = zones.size
                 )
             } else {
                 IrTab(
-                    direction = direction,
-                    directions = directions,
-                    onDirection = { direction = it },
+                    zone = activeZone,
                     learning = learning,
                     parseMessage = parseMessage,
                     manualText = manualSignalText,
@@ -411,7 +427,7 @@ fun ButtonEditorSheet(
                         if (text.isNotBlank()) {
                             when (val result = IrCodec.parseAny(text)) {
                                 is IrParseResult.Success -> updateDraft(
-                                    draft.withSignal(direction, result.signal)
+                                    draft.withZoneSignal(activeZone, result.signal)
                                 )
                                 is IrParseResult.Error -> Unit
                             }
@@ -469,6 +485,59 @@ fun ButtonEditorSheet(
 }
 
 @Composable
+private fun ZoneSelector(
+    button: RemoteButton,
+    activeZone: ButtonZone,
+    muted: Boolean,
+    hapticsEnabled: Boolean,
+    onZone: (ButtonZone) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        button.shape.zoneLayout.forEach { zone ->
+            val selected = zone == activeZone
+            val assigned = button.signalForZone(zone) != null
+            TactileSurface(
+                modifier = Modifier.height(36.dp),
+                shape = RoundedCornerShape(percent = 50),
+                color = if (selected) Ink else PaperDeep,
+                muted = muted,
+                hapticsEnabled = hapticsEnabled,
+                pressedScale = 0.94f,
+                elevation = if (selected) 5.dp else 2.dp,
+                onClick = { onZone(zone) }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = zone.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) Cream else Ink
+                    )
+                    if (assigned) {
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(SignalOrange)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StyleTab(
     draft: RemoteButton,
     onDraft: (RemoteButton) -> Unit,
@@ -487,7 +556,9 @@ private fun StyleTab(
     lightness: Float,
     onHsl: (Float, Float, Float) -> Unit,
     onSwatch: (Int) -> Unit,
-    onResetCorners: () -> Unit
+    onResetCorners: () -> Unit,
+    activeZone: ButtonZone,
+    zoneCount: Int
 ) {
     val selectedElement = draft.elements.firstOrNull { it.id == elementId }
 
@@ -549,6 +620,31 @@ private fun StyleTab(
                 range = 5f..48f,
                 suffix = "sp"
             ) { value -> updateSelectedElement { it.copy(textSize = value) } }
+        }
+    }
+
+    if (zoneCount > 1) {
+        EditorSection("ZONE OVERRIDES · ${activeZone.label}") {
+            StudioField(
+                value = draft.zones[activeZone]?.label.orEmpty(),
+                onValueChange = { onDraft(draft.withZoneLabel(activeZone, it)) },
+                label = "ZONE LABEL",
+                placeholder = "OPTIONAL"
+            )
+            Spacer(Modifier.height(8.dp))
+            StudioField(
+                value = draft.zones[activeZone]?.symbol.orEmpty(),
+                onValueChange = { onDraft(draft.withZoneSymbol(activeZone, it)) },
+                label = "ZONE SYMBOL KEY",
+                placeholder = "POWER · VOLUME · UP"
+            )
+            Spacer(Modifier.height(8.dp))
+            StudioChip("CLEAR ZONE OVERRIDES", false) {
+                onDraft(
+                    draft.withZoneLabel(activeZone, null)
+                        .withZoneSymbol(activeZone, null)
+                )
+            }
         }
     }
 
@@ -782,9 +878,7 @@ private fun StyleTab(
 
 @Composable
 private fun IrTab(
-    direction: String,
-    directions: List<String>,
-    onDirection: (String) -> Unit,
+    zone: ButtonZone,
     learning: Boolean,
     parseMessage: String?,
     manualText: String,
@@ -793,21 +887,7 @@ private fun IrTab(
     onLearn: () -> Unit,
     onClear: () -> Unit
 ) {
-    if (directions.size > 1) {
-        EditorSection("DIRECTION") {
-            FlowRowSimple {
-                directions.forEach { key ->
-                    StudioChip(
-                        label = DPadDirection.label(key),
-                        selected = direction == key,
-                        onClick = { onDirection(key) }
-                    )
-                }
-            }
-        }
-    }
-
-    EditorSection("MANUAL IR ENTRY") {
+    EditorSection("MANUAL IR ENTRY · ${zone.label}") {
         StudioField(
             value = manualText,
             onValueChange = onManualText,
@@ -837,7 +917,7 @@ private fun IrTab(
         }
     }
 
-    EditorSection("CAPTURE") {
+    EditorSection("CAPTURE · ${zone.label}") {
         ActionKey(
             label = if (learning) "LISTENING…" else "POINT REMOTE & CAPTURE",
             color = Mustard,
@@ -1135,15 +1215,10 @@ private fun ActionKey(
     }
 }
 
-private fun defaultDirection(shape: ButtonShape): String = when (shape) {
-    ButtonShape.VerticalRocker -> DPadDirection.Up
-    ButtonShape.HorizontalPill -> DPadDirection.Left
-    ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad -> DPadDirection.Ok
-    else -> DPadDirection.Ok
-}
-
-private fun directSignal(button: RemoteButton, direction: String): IrSignal? {
-    return if (direction == DPadDirection.Ok) button.signal else button.dpadSignals[direction]
+private fun defaultZone(shape: ButtonShape): ButtonZone {
+    val zones = shape.zoneLayout
+    return if (ButtonZone.CENTER in zones) ButtonZone.CENTER
+    else zones.firstOrNull() ?: ButtonZone.CENTER
 }
 
 private fun shapeLabel(shape: ButtonShape): String = when (shape) {

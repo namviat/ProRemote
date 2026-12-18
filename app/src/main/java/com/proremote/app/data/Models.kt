@@ -64,6 +64,66 @@ fun ButtonShape.directionKeys(): List<String> = when (this) {
 }
 
 @Serializable
+enum class ButtonZone {
+    CENTER,
+    UP,
+    DOWN,
+    LEFT,
+    RIGHT;
+
+    val label: String
+        get() = when (this) {
+            CENTER -> "OK"
+            UP -> "UP"
+            DOWN -> "DOWN"
+            LEFT -> "LEFT"
+            RIGHT -> "RIGHT"
+        }
+
+    val isDirectional: Boolean
+        get() = this != CENTER
+}
+
+@Serializable
+data class ZoneConfig(
+    val irSignal: IrSignal? = null,
+    val label: String? = null,
+    val symbol: String? = null
+)
+
+val ButtonShape.zoneLayout: List<ButtonZone>
+    get() = when (this) {
+        ButtonShape.DPad, ButtonShape.RingDPad, ButtonShape.CrossDPad, ButtonShape.SculptedPlus ->
+            listOf(ButtonZone.UP, ButtonZone.DOWN, ButtonZone.LEFT, ButtonZone.RIGHT, ButtonZone.CENTER)
+        ButtonShape.VerticalRocker -> listOf(ButtonZone.UP, ButtonZone.DOWN)
+        ButtonShape.HorizontalPill -> listOf(ButtonZone.LEFT, ButtonZone.RIGHT)
+        else -> listOf(ButtonZone.CENTER)
+    }
+
+val ButtonShape.zoneCount: Int
+    get() = zoneLayout.size
+
+val ButtonShape.isMultiZone: Boolean
+    get() = zoneCount > 1
+
+fun zoneForDirection(direction: String): ButtonZone = when (direction) {
+    DPadDirection.Up -> ButtonZone.UP
+    DPadDirection.Down -> ButtonZone.DOWN
+    DPadDirection.Left -> ButtonZone.LEFT
+    DPadDirection.Right -> ButtonZone.RIGHT
+    else -> ButtonZone.CENTER
+}
+
+val ButtonZone.directionKey: String
+    get() = when (this) {
+        ButtonZone.CENTER -> DPadDirection.Ok
+        ButtonZone.UP -> DPadDirection.Up
+        ButtonZone.DOWN -> DPadDirection.Down
+        ButtonZone.LEFT -> DPadDirection.Left
+        ButtonZone.RIGHT -> DPadDirection.Right
+    }
+
+@Serializable
 enum class ChassisFinish {
     MatteCream,
     AnodizedSilver,
@@ -153,7 +213,8 @@ data class RemoteButton(
     val textRotation: Float = 0f,
     val elements: List<ButtonElement> = emptyList(),
     val signal: IrSignal? = null,
-    val dpadSignals: Map<String, IrSignal> = emptyMap()
+    val dpadSignals: Map<String, IrSignal> = emptyMap(),
+    val zones: Map<ButtonZone, ZoneConfig> = emptyMap()
 ) {
     fun element(id: String): ButtonElement? = elements.firstOrNull { it.id == id }
 
@@ -167,6 +228,67 @@ data class RemoteButton(
         val next = dpadSignals.toMutableMap()
         if (value == null) next.remove(direction) else next[direction] = value
         return copy(dpadSignals = next)
+    }
+
+    /**
+     * Resolves a zone signal with legacy fallbacks:
+     * zones[zone] wins, then the old dpadSignals/top-level signal fields.
+     */
+    fun signalForZone(zone: ButtonZone): IrSignal? {
+        zones[zone]?.irSignal?.let { return it }
+        return signalFor(
+            when (zone) {
+                ButtonZone.CENTER -> DPadDirection.Ok
+                ButtonZone.UP -> DPadDirection.Up
+                ButtonZone.DOWN -> DPadDirection.Down
+                ButtonZone.LEFT -> DPadDirection.Left
+                ButtonZone.RIGHT -> DPadDirection.Right
+            }
+        )
+    }
+
+    fun withZoneSignal(zone: ButtonZone, value: IrSignal?): RemoteButton {
+        if (shape.zoneCount <= 1 && zone == ButtonZone.CENTER) {
+            return copy(signal = value)
+        }
+        val next = zones.toMutableMap()
+        if (value == null) {
+            val existing = next[zone]
+            if (existing != null) {
+                val updated = existing.copy(irSignal = null)
+                if (updated == ZoneConfig()) next.remove(zone) else next[zone] = updated
+            }
+        } else {
+            next[zone] = (next[zone] ?: ZoneConfig()).copy(irSignal = value)
+        }
+        val updated = copy(zones = next)
+        if (value != null) return updated
+        return when (zone) {
+            ButtonZone.CENTER -> updated.copy(
+                signal = null,
+                dpadSignals = updated.dpadSignals - DPadDirection.Ok
+            )
+            ButtonZone.UP -> updated.copy(dpadSignals = updated.dpadSignals - DPadDirection.Up)
+            ButtonZone.DOWN -> updated.copy(dpadSignals = updated.dpadSignals - DPadDirection.Down)
+            ButtonZone.LEFT -> updated.copy(dpadSignals = updated.dpadSignals - DPadDirection.Left)
+            ButtonZone.RIGHT -> updated.copy(dpadSignals = updated.dpadSignals - DPadDirection.Right)
+        }
+    }
+
+    fun withZoneLabel(zone: ButtonZone, value: String?): RemoteButton =
+        withZoneConfig(zone) { it.copy(label = value?.takeIf { text -> text.isNotBlank() }) }
+
+    fun withZoneSymbol(zone: ButtonZone, value: String?): RemoteButton =
+        withZoneConfig(zone) { it.copy(symbol = value?.takeIf { text -> text.isNotBlank() }) }
+
+    private fun withZoneConfig(
+        zone: ButtonZone,
+        transform: (ZoneConfig) -> ZoneConfig
+    ): RemoteButton {
+        val next = zones.toMutableMap()
+        val updated = transform(next[zone] ?: ZoneConfig())
+        if (updated == ZoneConfig()) next.remove(zone) else next[zone] = updated
+        return copy(zones = next)
     }
 }
 
