@@ -219,7 +219,9 @@ class RemoteViewModel(
                         1 -> 0xFFF5F1E8.toInt()
                         else -> 0xFFF2B441.toInt()
                     },
-                    textColor = if (index % 3 == 1) 0xFF1C1B18.toInt() else 0xFFF5F1E8.toInt()
+                    textColor = if (index % 3 == 1) 0xFF1C1B18.toInt() else 0xFFF5F1E8.toInt(),
+                    elements = emptyList(),
+                    zones = emptyMap()
                 )
             )
         }

@@ -619,6 +619,7 @@ private fun StyleTab(
         )
     }
 
+    if (zoneCount <= 1) {
     EditorSection("ELEMENTS") {
         FlowRowSimple {
             StudioChip("+ SYMBOL", false) { addElement(ElementKind.Symbol, "power") }
@@ -656,6 +657,7 @@ private fun StyleTab(
                 suffix = "sp"
             ) { value -> updateSelectedElement { it.copy(textSize = value) } }
         }
+    }
     }
 
     if (zoneCount > 1) {
@@ -756,6 +758,7 @@ private fun StyleTab(
         }
     }
 
+    if (zoneCount <= 1) {
     EditorSection("LABEL & TYPOGRAPHY") {
         StudioField(
             value = draft.label,
@@ -860,6 +863,8 @@ private fun StyleTab(
                 }
             }
         }
+    }
+
     }
 
     EditorSection("COLOR & FINISH") {

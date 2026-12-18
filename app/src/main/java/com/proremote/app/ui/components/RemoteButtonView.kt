@@ -60,6 +60,7 @@ import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.ZoneConfig
 import com.proremote.app.data.directionKey
+import com.proremote.app.data.isMultiZone
 import com.proremote.app.data.zoneLayout
 import com.proremote.app.ui.theme.SignalOrange
 import kotlin.math.min
@@ -246,6 +247,9 @@ fun RemoteButtonView(
                 ButtonShape.CrossDPad -> DirectionalPadContent(
                     button, ink, pressedZone, PadStyle.Cross
                 )
+                ButtonShape.SculptedPlus -> DirectionalPadContent(
+                    button, ink, pressedZone, PadStyle.Cross
+                )
                 ButtonShape.VerticalRocker -> RockerContent(
                     button, ink, pressedZone, vertical = true
                 )
@@ -262,12 +266,14 @@ fun RemoteButtonView(
                 ZoneSelectionOutline(zone = highlightedZone)
             }
 
-            button.elements.forEach { element ->
-                ButtonElementView(
-                    element = element,
-                    fallbackInk = ink,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+            if (!button.shape.isMultiZone) {
+                button.elements.forEach { element ->
+                    ButtonElementView(
+                        element = element,
+                        fallbackInk = ink,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
             }
         }
 
@@ -637,19 +643,6 @@ private fun RockerContent(
                         .weight(1f)
                 )
             }
-        }
-
-        if (button.label.isNotBlank()) {
-            Text(
-                text = button.label,
-                color = ink.copy(alpha = 0.86f),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 30.dp)
-            )
         }
     }
 }

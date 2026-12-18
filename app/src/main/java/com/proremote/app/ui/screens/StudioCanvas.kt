@@ -60,6 +60,7 @@ import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.ElementKind
 import com.proremote.app.data.RemoteButton
 import com.proremote.app.data.RemoteProfile
+import com.proremote.app.data.isMultiZone
 import com.proremote.app.ui.components.RemoteButtonView
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
@@ -459,7 +460,7 @@ private fun CanvasButton(
                     .then(dragModifier)
             )
 
-            if (editMode && selected) {
+            if (editMode && selected && !button.shape.isMultiZone) {
                 button.elements.forEach { element ->
                     ElementOverlay(
                         element = element,
@@ -623,7 +624,7 @@ private fun CanvasButton(
                 )
             }
 
-            if (selectedElement != null) {
+            if (selectedElement != null && !button.shape.isMultiZone) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
