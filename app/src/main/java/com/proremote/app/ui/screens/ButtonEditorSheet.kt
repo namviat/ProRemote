@@ -80,6 +80,7 @@ import com.proremote.app.ui.components.RemoteSymbol
 import com.proremote.app.ui.components.SymbolCategory
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
+import com.proremote.app.ui.components.remoteSymbol
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
@@ -638,11 +639,64 @@ private fun StyleTab(
                 label = "ZONE SYMBOL KEY",
                 placeholder = "POWER · VOLUME · UP"
             )
+            Spacer(Modifier.height(6.dp))
+            FlowRowSimple {
+                listOf(
+                    "power", "up", "down", "left", "right", "ok",
+                    "volume", "home", "back", "menu", "play", "pause", "plus"
+                ).forEach { key ->
+                    val symbol = remoteSymbol(key)
+                    val active = draft.zones[activeZone]?.symbol == key
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) SignalOrange else PaperDeep)
+                            .border(
+                                1.dp,
+                                if (active) Ink else Ink.copy(alpha = 0.12f),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onDraft(draft.withZoneSymbol(activeZone, key)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = symbol?.vector ?: remoteIcon("ok"),
+                            contentDescription = key,
+                            tint = Ink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            StudioSlider(
+                label = "ZONE MARK SIZE",
+                value = draft.zones[activeZone]?.textSize ?: 12f,
+                range = 6f..32f,
+                suffix = "sp"
+            ) { onDraft(draft.withZoneTextSize(activeZone, it)) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SwatchPalette.forEach { color ->
+                    Swatch(
+                        color = color,
+                        selected = draft.zones[activeZone]?.color == color.toArgb(),
+                        onClick = { onDraft(draft.withZoneColor(activeZone, color.toArgb())) }
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             StudioChip("CLEAR ZONE OVERRIDES", false) {
                 onDraft(
                     draft.withZoneLabel(activeZone, null)
                         .withZoneSymbol(activeZone, null)
+                        .withZoneTextSize(activeZone, null)
+                        .withZoneColor(activeZone, null)
                 )
             }
         }

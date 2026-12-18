@@ -88,7 +88,9 @@ enum class ButtonZone {
 data class ZoneConfig(
     val irSignal: IrSignal? = null,
     val label: String? = null,
-    val symbol: String? = null
+    val symbol: String? = null,
+    val textSize: Float? = null,
+    val color: Int? = null
 )
 
 val ButtonShape.zoneLayout: List<ButtonZone>
@@ -280,6 +282,12 @@ data class RemoteButton(
 
     fun withZoneSymbol(zone: ButtonZone, value: String?): RemoteButton =
         withZoneConfig(zone) { it.copy(symbol = value?.takeIf { text -> text.isNotBlank() }) }
+
+    fun withZoneTextSize(zone: ButtonZone, value: Float?): RemoteButton =
+        withZoneConfig(zone) { it.copy(textSize = value) }
+
+    fun withZoneColor(zone: ButtonZone, value: Int?): RemoteButton =
+        withZoneConfig(zone) { it.copy(color = value) }
 
     private fun withZoneConfig(
         zone: ButtonZone,

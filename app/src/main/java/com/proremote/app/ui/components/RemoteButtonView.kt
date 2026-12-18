@@ -1,4 +1,4 @@
-package com.proremote.app.ui.components
+﻿package com.proremote.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -528,7 +528,6 @@ private fun DirectionalPadContent(
             zone = ButtonZone.UP,
             ink = ink,
             pressedZone = pressedZone,
-            defaultIcon = "up",
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -539,7 +538,6 @@ private fun DirectionalPadContent(
             zone = ButtonZone.DOWN,
             ink = ink,
             pressedZone = pressedZone,
-            defaultIcon = "down",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -550,7 +548,6 @@ private fun DirectionalPadContent(
             zone = ButtonZone.LEFT,
             ink = ink,
             pressedZone = pressedZone,
-            defaultIcon = "left",
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
@@ -561,7 +558,6 @@ private fun DirectionalPadContent(
             zone = ButtonZone.RIGHT,
             ink = ink,
             pressedZone = pressedZone,
-            defaultIcon = "right",
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
@@ -594,7 +590,6 @@ private fun RockerContent(
                     zone = ButtonZone.UP,
                     ink = ink,
                     pressedZone = pressedZone,
-                    defaultIcon = "up",
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -610,7 +605,6 @@ private fun RockerContent(
                     zone = ButtonZone.DOWN,
                     ink = ink,
                     pressedZone = pressedZone,
-                    defaultIcon = "down",
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -623,7 +617,6 @@ private fun RockerContent(
                     zone = ButtonZone.LEFT,
                     ink = ink,
                     pressedZone = pressedZone,
-                    defaultIcon = "left",
                     modifier = Modifier
                         .fillMaxHeight()
                         .weight(1f)
@@ -639,7 +632,6 @@ private fun RockerContent(
                     zone = ButtonZone.RIGHT,
                     ink = ink,
                     pressedZone = pressedZone,
-                    defaultIcon = "right",
                     modifier = Modifier
                         .fillMaxHeight()
                         .weight(1f)
@@ -668,7 +660,6 @@ private fun ZoneMark(
     zone: ButtonZone,
     ink: Color,
     pressedZone: ButtonZone?,
-    defaultIcon: String,
     modifier: Modifier = Modifier
 ) {
     val config = button.zones[zone]
@@ -685,19 +676,21 @@ private fun ZoneMark(
         },
         contentAlignment = Alignment.Center
     ) {
-        ZoneMarkContent(config, defaultIcon, ink)
+        ZoneMarkContent(config, ink, button.textSize)
     }
 }
 
 @Composable
-private fun ZoneMarkContent(config: ZoneConfig?, defaultIcon: String, ink: Color) {
+private fun ZoneMarkContent(config: ZoneConfig?, ink: Color, baseTextSize: Float) {
     val label = config?.label
     val symbol = config?.symbol
+    val tint = config?.color?.let { Color(it) } ?: ink.copy(alpha = 0.86f)
+    val markSize = (config?.textSize ?: baseTextSize).coerceIn(5f, 48f)
     when {
         !label.isNullOrBlank() -> Text(
             text = label,
-            color = ink.copy(alpha = 0.86f),
-            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = markSize.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -706,17 +699,11 @@ private fun ZoneMarkContent(config: ZoneConfig?, defaultIcon: String, ink: Color
             SymbolMark(
                 symbol = resolved,
                 glyph = resolved?.glyph,
-                ink = ink.copy(alpha = 0.86f),
-                size = 20.dp,
+                ink = tint,
+                size = markSize.dp,
                 contentDescription = symbol
             )
         }
-        else -> Icon(
-            imageVector = remoteIcon(defaultIcon),
-            contentDescription = defaultIcon,
-            tint = ink.copy(alpha = 0.86f),
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 
@@ -744,15 +731,7 @@ private fun CenterCap(
             .background(ink.copy(alpha = if (pressed) 0.18f else 0.10f)),
         contentAlignment = Alignment.Center
     ) {
-        if (config?.label.isNullOrBlank() && config?.symbol.isNullOrBlank()) {
-            Text(
-                text = "OK",
-                color = ink.copy(alpha = 0.85f),
-                style = MaterialTheme.typography.labelSmall
-            )
-        } else {
-            ZoneMarkContent(config, "ok", ink)
-        }
+        ZoneMarkContent(config, ink, button.textSize)
     }
 }
 
