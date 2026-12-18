@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: ProRemote latest APK
+    url: https://github.com/namviat/ProRemote/releases/tag/latest-dev
+    about: Download the rolling development build.
+  - name: ProRemote source
+    url: https://github.com/namviat/ProRemote
+    about: Browse the code, architecture notes, and build instructions.

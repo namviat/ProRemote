@@ -1,0 +1,61 @@
+name: Feature / IR protocol request
+description: Suggest a product feature or a new IR protocol.
+title: "[Request]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Useful IR requests include the carrier frequency, timing structure, bit order, repeat behavior, and at least one sample code.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type
+      options:
+        - Feature
+        - IR protocol
+    validations:
+      required: true
+
+  - type: input
+    id: name
+    attributes:
+      label: Feature or protocol name
+      placeholder: Sony SIRC 20-bit / Macro keys / ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What should it do?
+      description: Describe the use case and the behavior you expect.
+    validations:
+      required: true
+
+  - type: textarea
+    id: protocol
+    attributes:
+      label: IR protocol details (if applicable)
+      description: Carrier frequency, timings, bit order, repeat behavior.
+      placeholder: |
+        40 kHz
+        Header 2400 / 600 µs
+        Bit 0 = 600 / 600 µs, bit 1 = 1200 / 600 µs
+        LSB first
+
+  - type: textarea
+    id: samples
+    attributes:
+      label: Sample codes
+      description: Pronto hex, raw timings, or NEC hex.
+      placeholder: "0000 006D 0022 0002 ..."
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing requests first.
+        - label: I can provide sample codes captured from a real remote.

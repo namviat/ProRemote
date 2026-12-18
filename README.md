@@ -1,79 +1,68 @@
-# ProRemote Studio
+# ProRemote
 
-A blank-slate, Photoshop-grade Universal IR Remote Studio for Android.
+**A tactile, hardware-authentic universal IR remote studio for Android.**
 
-ProRemote no longer ships with a pre-made remote. It opens on an empty dotted hardware canvas with a single tactile **+ CREATE REMOTE** key. Build unlimited remotes locally, switch between them with a watch-style carousel, and fire real IR through built-in, USB-C OTG, or 3.5 mm audio-jack hardware.
+ProRemote turns your phone into a precision remote: a full-screen, always-on control surface for everyday use, plus a studio-grade canvas for designing your own remotes key by key, zone by zone, and signal by signal.
 
-## The experience
+[![Download the latest APK](https://img.shields.io/badge/Download-Latest%20APK-F0542B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/namviat/ProRemote/releases/download/latest-dev/ProRemote-latest.apk)
 
-- **Blank slate**: no starter remotes. The first launch is an empty canvas with one tactile create key.
-- **Inline naming**: tap the remote title in the header or the switcher face to rename it; names persist with the remote.
-- **Use Mode is locked**: buttons deliver rubber squish physics, layered depth shadows, dual-stage haptics and synthesized mechanical clicks. Quick mute is always available. Nothing can be accidentally edited.
-- **Watch-face switcher**: long-press the empty canvas in Use Mode to zoom the remote wall into a horizontal, haptic-detent carousel. Swipe between remotes, tap a face to open it, or tap **+ NEW REMOTE**.
-- **Per-remote chassis**: Matte Cream, Anodized Silver Aluminum, Soft-Touch Matte Black and Brushed Gunmetal finishes are stored with each remote.
-- **Studio Mode**: freeform snap-to-grid canvas with magnetic alignment guides, independent width/height resize, proportional resize, smooth rotation with 15°/45°/90° detents, duplicate, layer front/back and delete.
-- **Hardware shape library**: circle, squircle, capsule, rounded rectangle, wide bar, sculpted plus, chevron/wedge, arc segment, solid D-pad, ring D-pad, cross D-pad, vertical dual rocker and horizontal dual rocker.
-- **Pure blank primitives**: spawned keys contain no baked-in icon or label. Symbols and text are added as separate elements from the toolbar or the inspector.
-- **Direct element editing**: select a symbol or text element on the canvas to drag it, resize it, rotate it and change its color or size from a floating quick bar. The selected key's corner badge deletes the whole key.
-- **Unified two-tab inspector**:
-  - **STYLE** · element strip, searchable/categorized symbol library, text content and size, typography, body/ink colors, HEX/HSL editing, glossy accent, individual corner radii, edge crop, inner bevel and elevation.
-  - **IR SIGNAL** · live capture from USB-C OTG or 3.5 mm receivers, plus one universal manual entry that auto-detects NEC hex, Pronto hex or raw microsecond timings, with per-direction signals for D-pads and rockers.
-- **Offline-first persistence**: profiles, chassis, button geometry, styles, signals and settings are serialized to AndroidX DataStore. No account or network is required.
+## Highlights
+
+- **Always-use, full-screen remote** - opens straight into a live, bezel-free dot-grid surface with a single floating menu key.
+- **Tactile Studio canvas** - drag, resize, rotate, layer, duplicate, and sculpt keys on a magnetic snap grid with smart alignment guides.
+- **Multi-zone D-pads and rockers** - geometry-accurate hit testing, per-zone IR codes, press-and-hold repeat, and directional 3D tilt physics.
+- **Universal IR input** - NEC hex, Pronto hex, or raw microsecond timings, plus live signal capture where hardware supports it.
+- **Watch-face remote switcher** - long-press the canvas to flip through your remotes like a haptic carousel.
+- **Instant auto-save** - every edit is persisted locally to DataStore; no account, no network, no manual save.
+- **Per-remote hardware finishes** - matte cream, anodized silver, soft-touch black, and brushed gunmetal.
+
+## Supported IR hardware
+
+| Hardware | Transmit | Learn |
+| --- | --- | --- |
+| Built-in Android IR blaster (`ConsumerIrManager`) | Yes, when present | No |
+| USB-C OTG IR adapter | Yes, on supported bridges | Yes, on supported bridges |
+| 3.5 mm audio-jack IR emitter / receiver | Yes | Yes, with `RECORD_AUDIO` |
+
+Many phones have no IR hardware at all. ProRemote detects what is actually present and never pretends a receiver exists - manual codes and brand presets always work offline.
+
+## Build
+
+Requirements:
+
+- JDK 17
+- Android SDK 35
+- Gradle 8.9 (the repository intentionally ships no binary wrapper jar)
+
+```bash
+gradle :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+CI (`.github/workflows/build-apk.yml`) builds on every push and refreshes the rolling [`latest-dev`](https://github.com/namviat/ProRemote/releases/tag/latest-dev) release with `ProRemote-latest.apk`.
 
 ## Architecture
 
 ```
 app/src/main/java/com/proremote/app
 ├── AppContainer.kt               Manual DI / hardware graph
-├── ProRemoteApplication.kt
 ├── MainActivity.kt
-├── data/
-│   ├── Models.kt                 Serializable profiles, shapes, buttons, signals, settings
-│   └── ProfileRepository.kt      DataStore + kotlinx.serialization, serialized writes
-├── feedback/
-│   └── TactileFeedback.kt        Vibrator + synthesized WAV clicks through SoundPool
-├── ir/
-│   ├── IrCodec.kt                NEC encoder, hex/raw parsing, brand presets, SIRC
-│   ├── BuiltInIrHardware.kt      ConsumerIrManager
-│   ├── UsbIrHardware.kt          USB host bulk/HID endpoints, permission relay, RX capture
-│   ├── AudioJackIrHardware.kt    AudioTrack carrier synthesis, AudioRecord learning
-│   ├── IrHardwareManager.kt      Detection, routing, transmit/learn outcomes
-│   └── IrHardwareTypes.kt
-└── ui/
-    ├── RemoteViewModel.kt        StateFlow state, persistence intents, IR dispatch
-    ├── ProRemoteRoot.kt          App chrome, mode switch, studio toolbar
-    ├── components/              Tactile surface, shape primitives, button renderer, symbol library
-    ├── screens/                 Transform canvas, button lab, hardware bay, remote wall, watch switcher
-    └── theme/                   Industrial palette, chassis finishes, type and shapes
+├── data/                         Models + DataStore repository
+├── feedback/                     Haptics + synthesized mechanical clicks
+├── ir/                           NEC/Pronto/raw codecs, built-in/USB/audio hardware
+└── ui/                           Compose app shell, canvas, editor, switcher, theme
 ```
 
-- **Kotlin + Jetpack Compose + Material 3**.
-- **StateFlow + ViewModel** with hardware work on `Dispatchers.IO` / `Default`.
-- **DataStore Preferences + kotlinx.serialization** for atomic offline persistence.
-- **No code-generation DI**; a small `AppContainer` keeps builds fast and deterministic.
-- **No binary Gradle wrapper jar**: every tracked project file is plain text.
+- **Kotlin + Jetpack Compose + Material 3**
+- **StateFlow + ViewModel** with IR work on `Dispatchers.IO`
+- **DataStore Preferences + kotlinx.serialization** for atomic offline persistence
+- **Manual `AppContainer` DI** - no code generation
 
-## Build
+## Contributing
 
-The project intentionally has no checked-in Gradle wrapper jar. Use a local Gradle 8.9 installation, or let GitHub Actions do it.
-
-```bash
-gradle :app:assembleDebug
-```
-
-The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
-
-GitHub Actions workflow: `.github/workflows/build-apk.yml` runs on every push, installs JDK 17, Android SDK 35 and Gradle 8.9, runs `:app:assembleDebug`, uploads `ProRemote-debug-apk`, and refreshes the rolling [`latest-dev`](https://github.com/namviat/ProRemote/releases/tag/latest-dev) release with `ProRemote-latest.apk` attached.
-
-A local-only `preview.html` browser sandbox is intentionally ignored by Git; it is not part of the published repository.
-
-## IR hardware notes
-
-- **Built-in emitter**: `ConsumerIrManager`; requires `android.permission.TRANSMIT_IR`.
-- **USB-C OTG**: Android USB host APIs are used directly. Outbound timing is framed as `PIR1` + little-endian carrier Hz (4 bytes) + little-endian pulse count (2 bytes) + 16-bit little-endian durations. HID bridges receive the same payload through a SET_REPORT control transfer. Incoming data is accepted as `PIR1` frames or big-endian 16-bit duration pairs. A compatible bridge firmware is required.
-- **3.5 mm**: the IR timing pattern is rendered as an amplitude-modulated square wave through `AudioTrack`; learning uses `AudioRecord` envelope detection. A wired audio accessory and, for learning, `RECORD_AUDIO` permission are required. DAC sample-rate limits can affect carrier fidelity.
-- Many phones are transmit-only or have no IR hardware. ProRemote detects what is present and never pretends that a receiver exists.
+Bug reports, IR protocol requests, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Private project. All rights reserved.
+[GNU General Public License v3.0](LICENSE) - forks and derivatives stay open source.

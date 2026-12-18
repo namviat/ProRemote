@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -21,12 +23,28 @@ android {
         }
     }
 
+    val localSigning = Properties().apply {
+        val propertiesFile = rootProject.file("keystore.properties")
+        if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
+    }
+
     signingConfigs {
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "REDACTED"
-            keyAlias = "proremote"
-            keyPassword = "REDACTED"
+            val localKeystore = file("debug.keystore")
+            val storePasswordValue: String? = System.getenv("DEBUG_KEYSTORE_PASSWORD")
+                ?: localSigning.getProperty("storePassword")
+            val aliasValue: String? = System.getenv("DEBUG_KEY_ALIAS")
+                ?: localSigning.getProperty("keyAlias")
+            val keyPasswordValue: String? = System.getenv("DEBUG_KEY_PASSWORD")
+                ?: localSigning.getProperty("keyPassword")
+            if (localKeystore.exists() && storePasswordValue != null &&
+                aliasValue != null && keyPasswordValue != null
+            ) {
+                storeFile = localKeystore
+                storePassword = storePasswordValue
+                keyAlias = aliasValue
+                keyPassword = keyPasswordValue
+            }
         }
     }
 

@@ -1,0 +1,87 @@
+name: Bug report
+description: Something broke or behaves unexpectedly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The more hardware and version detail you include, the faster this can be fixed.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+      placeholder: The remote switcher closed when I ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device model
+      placeholder: Xiaomi 14 / Redmi Note 13 / ...
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: Android / HyperOS version
+      placeholder: Android 14 · HyperOS 1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ir-hardware
+    attributes:
+      label: IR hardware
+      options:
+        - Built-in IR blaster
+        - USB-C OTG IR adapter
+        - 3.5 mm audio-jack IR
+        - No IR hardware / unsure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - Use mode / remote
+        - Studio canvas
+        - Button editor
+        - Remote switcher
+        - IR hardware sheet
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: Paste logcat output or attach screenshots if available.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I am on the latest APK from the latest-dev release.
+        - label: I searched existing issues first.
+        - label: I removed private information from logs.
