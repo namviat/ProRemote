@@ -142,6 +142,16 @@ fun StudioCanvas(
         ) {
             val buttons = profile?.buttons.orEmpty()
 
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.06f)),
+                        center = center,
+                        radius = size.maxDimension * 0.72f
+                    )
+                )
+            }
+
             if (profile == null) {
                 EmptyStart(
                     settings = settings,
@@ -215,35 +225,52 @@ private fun EmptyStart(
     onCreateRemote: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    TactileSurface(
-        modifier = modifier
-            .width(214.dp)
-            .height(62.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = SignalOrange,
-        muted = settings.muted,
-        hapticsEnabled = settings.hapticsEnabled,
-        pressedScale = 0.95f,
-        onClick = onCreateRemote
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Text(
+            text = "REMOTE BAY",
+            style = MaterialTheme.typography.labelSmall,
+            color = Ink.copy(alpha = 0.42f)
+        )
+        Spacer(Modifier.height(10.dp))
+        TactileSurface(
+            modifier = Modifier
+                .width(196.dp)
+                .height(58.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = SignalOrange,
+            muted = settings.muted,
+            hapticsEnabled = settings.hapticsEnabled,
+            pressedScale = 0.95f,
+            onClick = onCreateRemote
         ) {
-            Icon(
-                imageVector = remoteIcon("plus"),
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "CREATE REMOTE",
-                style = MaterialTheme.typography.labelLarge,
-                color = Ink
-            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = remoteIcon("plus"),
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "CREATE REMOTE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Ink
+                )
+            }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Blank hardware canvas · no templates",
+            style = MaterialTheme.typography.bodySmall,
+            color = Ink.copy(alpha = 0.42f)
+        )
     }
 }
 
@@ -902,8 +929,8 @@ private fun Modifier.drawStudioGrid(
                 while (y <= size.height) {
                     val major = column % 4 == 0 && row % 4 == 0
                     drawCircle(
-                        color = if (major) dotColor.copy(alpha = 0.55f) else dotColor.copy(alpha = 0.22f),
-                        radius = if (major) 1.45f else 0.9f,
+                        color = if (major) dotColor.copy(alpha = 0.38f) else dotColor.copy(alpha = 0.16f),
+                        radius = if (major) 1.1f else 0.7f,
                         center = Offset(x, y)
                     )
                     y += step

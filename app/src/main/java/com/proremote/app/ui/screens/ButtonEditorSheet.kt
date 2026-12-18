@@ -39,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,7 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
@@ -77,11 +81,13 @@ import com.proremote.app.ir.LearnOutcome
 import com.proremote.app.ui.components.RemoteButtonView
 import com.proremote.app.ui.components.RemoteIconLibrary
 import com.proremote.app.ui.components.RemoteSymbol
+import com.proremote.app.ui.components.SheetDragHandle
 import com.proremote.app.ui.components.SymbolCategory
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.components.remoteSymbol
 import com.proremote.app.ui.theme.Cream
+import com.proremote.app.ui.theme.Graphite
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.Mustard
@@ -251,16 +257,7 @@ fun ButtonEditorSheet(
         sheetState = sheetState,
         containerColor = PaperLight,
         contentColor = Ink,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(44.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Ink.copy(alpha = 0.24f))
-            )
-        }
+        dragHandle = { SheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -288,9 +285,26 @@ fun ButtonEditorSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    StudioChip("CLOSE", selected = false) {
-                        onSave(draft)
-                        onDismiss()
+                    TactileSurface(
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        color = SignalOrange,
+                        muted = muted,
+                        hapticsEnabled = hapticsEnabled,
+                        pressedScale = 0.90f,
+                        onClick = {
+                            onSave(draft)
+                            onDismiss()
+                        }
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = remoteIcon("check"),
+                                contentDescription = "Done editing",
+                                tint = Ink,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -300,9 +314,29 @@ fun ButtonEditorSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(146.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Paper)
-                        .border(1.dp, Hairline, RoundedCornerShape(24.dp)),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Graphite, Color(0xFF12110E))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                        .drawBehind {
+                            val step = 14.dp.toPx()
+                            var x = step / 2f
+                            while (x < size.width) {
+                                var y = step / 2f
+                                while (y < size.height) {
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        radius = 0.8f,
+                                        center = Offset(x, y)
+                                    )
+                                    y += step
+                                }
+                                x += step
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     RemoteButtonView(
@@ -357,9 +391,9 @@ fun ButtonEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(percent = 50))
-                    .background(PaperDeep)
-                    .border(1.5.dp, Ink, RoundedCornerShape(percent = 50))
-                    .padding(4.dp),
+                    .background(PaperLight)
+                    .border(1.dp, Hairline, RoundedCornerShape(percent = 50))
+                    .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 InspectorSegment(
@@ -503,24 +537,24 @@ private fun ZoneSelector(
             val selected = zone == activeZone
             val assigned = button.signalForZone(zone) != null
             TactileSurface(
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(34.dp),
                 shape = RoundedCornerShape(percent = 50),
-                color = if (selected) Ink else PaperDeep,
+                color = if (selected) Ink else PaperLight,
                 muted = muted,
                 hapticsEnabled = hapticsEnabled,
                 pressedScale = 0.94f,
-                elevation = if (selected) 5.dp else 2.dp,
+                elevation = if (selected) 4.dp else 1.dp,
                 onClick = { onZone(zone) }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = zone.label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (selected) Cream else Ink
                     )
                     if (assigned) {
@@ -1047,13 +1081,13 @@ private fun InspectorSegment(
     onClick: () -> Unit
 ) {
     TactileSurface(
-        modifier = modifier.height(46.dp),
+        modifier = modifier.height(42.dp),
         shape = RoundedCornerShape(percent = 50),
-        color = if (active) Ink else PaperDeep,
+        color = if (active) Ink else PaperLight,
         muted = false,
         hapticsEnabled = true,
         pressedScale = 0.96f,
-        elevation = if (active) 6.dp else 2.dp,
+        elevation = if (active) 5.dp else 1.dp,
         onClick = onClick
     ) {
         Row(
@@ -1064,8 +1098,8 @@ private fun InspectorSegment(
             Icon(
                 imageVector = remoteIcon(icon),
                 contentDescription = null,
-                tint = if (active) Cream else Ink,
-                modifier = Modifier.size(16.dp)
+                tint = if (active) SignalOrange else Ink.copy(alpha = 0.7f),
+                modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -1082,9 +1116,29 @@ private fun EditorSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(Modifier.padding(top = 20.dp)) {
-        Eyebrow(title)
-        Spacer(Modifier.height(9.dp))
+    Column(Modifier.padding(top = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(SignalOrange)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = Ink.copy(alpha = 0.7f)
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(Hairline.copy(alpha = 0.55f))
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         content()
     }
 }
@@ -1177,7 +1231,7 @@ private fun StudioField(
             )
         },
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = fieldColors()
     )
@@ -1186,12 +1240,14 @@ private fun StudioField(
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Ink,
-    unfocusedBorderColor = Hairline,
-    focusedContainerColor = Paper,
-    unfocusedContainerColor = Paper.copy(alpha = 0.4f),
+    unfocusedBorderColor = Hairline.copy(alpha = 0.85f),
+    focusedContainerColor = PaperLight,
+    unfocusedContainerColor = Paper.copy(alpha = 0.42f),
     cursorColor = SignalOrange,
-    focusedLabelColor = Ink,
-    unfocusedLabelColor = Ink.copy(alpha = 0.45f)
+    focusedLabelColor = Ink.copy(alpha = 0.72f),
+    unfocusedLabelColor = Ink.copy(alpha = 0.42f),
+    focusedTextColor = Ink,
+    unfocusedTextColor = Ink
 )
 
 @Composable
@@ -1223,7 +1279,14 @@ private fun StudioSlider(
         Slider(
             value = value,
             onValueChange = onChange,
-            valueRange = range
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = SignalOrange,
+                activeTrackColor = Ink,
+                inactiveTrackColor = PaperDeep,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
+            )
         )
     }
 }

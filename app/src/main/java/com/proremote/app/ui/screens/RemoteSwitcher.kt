@@ -101,9 +101,9 @@ fun RemoteSwitcherOverlay(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xEE121210),
-                        Color(0xF71C1B18),
-                        Color(0xEE121210)
+                        Color(0xFF171612),
+                        Color(0xFF23221D),
+                        Color(0xFF11100D)
                     )
                 )
             )
@@ -120,9 +120,21 @@ fun RemoteSwitcherOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 26.dp),
-                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "REMOTE DECK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Cream.copy(alpha = 0.38f)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "SWITCHER",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Cream
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -241,6 +253,15 @@ private fun WatchFaceCard(
             text = profile.name,
             style = MaterialTheme.typography.titleLarge,
             color = style.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = "${profile.buttons.size} KEYS · " +
+                profile.chassis.name.replace(Regex("([A-Z])"), " $1").trim().uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = style.ink.copy(alpha = 0.42f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

@@ -10,81 +10,95 @@ val ProTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Black,
-        fontSize = 48.sp,
-        lineHeight = 46.sp,
-        letterSpacing = (-2.4).sp
+        fontSize = 44.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-1.8).sp
     ),
     displayMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Black,
-        fontSize = 36.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-1.8).sp
+        fontSize = 34.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-1.2).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Black,
-        fontSize = 28.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-1.0).sp
+        fontSize = 26.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.8).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.5).sp
+        fontSize = 20.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.4).sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 17.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 20.sp,
+        fontSize = 16.sp,
+        lineHeight = 19.sp,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 18.sp
+        fontSize = 13.sp,
+        lineHeight = 16.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.2.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 19.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.7.sp
+        fontSize = 11.sp,
+        lineHeight = 13.sp,
+        letterSpacing = 1.0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 9.5.sp,
         lineHeight = 12.sp,
-        letterSpacing = 0.8.sp
+        letterSpacing = 1.1.sp
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
-        fontSize = 9.sp,
+        fontSize = 8.5.sp,
         lineHeight = 11.sp,
-        letterSpacing = 0.8.sp
+        letterSpacing = 1.2.sp
     )
 )

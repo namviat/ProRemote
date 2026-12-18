@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -109,27 +110,27 @@ fun TactileSurface(
                 elevation = animatedElevation,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = Color.Black.copy(alpha = 0.45f)
+                ambientColor = Color(0xFF2A2118).copy(alpha = 0.42f),
+                spotColor = Color(0xFF2A2118).copy(alpha = 0.50f)
             )
             .clip(shape)
             .background(
                 brush = Brush.verticalGradient(
                     listOf(
-                        lerp(color, Color.White, 0.20f),
+                        lerp(color, Color.White, 0.18f),
                         color,
-                        lerp(color, Color.Black, 0.22f)
+                        lerp(color, Color.Black, 0.24f)
                     )
                 ),
                 shape = shape
             )
             .border(
-                width = (0.75f + bevel * 0.25f).dp,
+                width = 1.dp,
                 brush = Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = (0.26f + bevel * 0.12f).coerceAtMost(0.58f)),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.Black.copy(alpha = (0.18f + bevel * 0.12f).coerceAtMost(0.48f))
+                        Color.White.copy(alpha = (0.30f + bevel * 0.10f).coerceAtMost(0.55f)),
+                        Color.White.copy(alpha = 0.05f),
+                        Color.Black.copy(alpha = (0.22f + bevel * 0.10f).coerceAtMost(0.45f))
                     )
                 ),
                 shape = shape
@@ -146,11 +147,27 @@ fun TactileSurface(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (glossy) 0.28f else 0.14f),
+                        0f to Color.White.copy(alpha = if (glossy) 0.30f else 0.16f),
                         0.34f to Color.Transparent,
-                        0.86f to Color.Black.copy(alpha = 0.08f),
-                        1f to Color.Black.copy(alpha = if (glossy) 0.24f else 0.18f)
+                        0.84f to Color.Black.copy(alpha = 0.07f),
+                        1f to Color.Black.copy(alpha = if (glossy) 0.26f else 0.20f)
                     )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(2.dp)
+                .border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.10f)
+                        )
+                    ),
+                    shape = shape
                 )
         )
         content()

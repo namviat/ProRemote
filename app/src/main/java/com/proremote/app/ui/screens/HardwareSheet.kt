@@ -40,6 +40,8 @@ import com.proremote.app.data.OutputPreference
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.UsbIrDeviceInfo
 import com.proremote.app.ui.components.TactileSurface
+import com.proremote.app.ui.components.SheetDragHandle
+import com.proremote.app.ui.components.SheetHeader
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
@@ -72,16 +74,7 @@ fun HardwareSheet(
         sheetState = sheetState,
         containerColor = PaperLight,
         contentColor = Ink,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(44.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Ink.copy(alpha = 0.24f))
-            )
-        }
+        dragHandle = { SheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -91,21 +84,13 @@ fun HardwareSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column {
-                    Text(
-                        text = "IR HARDWARE",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Ink.copy(alpha = 0.5f)
-                    )
-                    Text("SIGNAL BAY", style = MaterialTheme.typography.headlineLarge)
-                }
-                HardwareChip("CLOSE", selected = false, onClick = onDismiss)
-            }
+            SheetHeader(
+                kicker = "IR HARDWARE",
+                title = "SIGNAL BAY",
+                onClose = onDismiss,
+                muted = muted,
+                hapticsEnabled = hapticsEnabled
+            )
 
             Spacer(Modifier.height(14.dp))
 
@@ -470,12 +455,12 @@ private fun HardwareChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) Ink else Color.Transparent)
-            .border(1.dp, if (selected) Ink else Ink.copy(alpha = 0.22f), shape)
+            .background(if (selected) Ink else PaperLight)
+            .border(1.dp, if (selected) Ink else Ink.copy(alpha = 0.16f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {

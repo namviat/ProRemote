@@ -44,6 +44,8 @@ import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ChassisFinish
 import com.proremote.app.data.RemoteProfile
 import com.proremote.app.ui.components.TactileSurface
+import com.proremote.app.ui.components.SheetDragHandle
+import com.proremote.app.ui.components.SheetHeader
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
@@ -85,16 +87,7 @@ fun ProfilesSheet(
         sheetState = sheetState,
         containerColor = PaperLight,
         contentColor = Ink,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(44.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Ink.copy(alpha = 0.24f))
-            )
-        }
+        dragHandle = { SheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -104,16 +97,13 @@ fun ProfilesSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column {
-                    Text("PROFILES", style = MaterialTheme.typography.headlineLarge)
-                }
-                ProfileChip("CLOSE", false, onDismiss)
-            }
+            SheetHeader(
+                kicker = "REMOTE LIBRARY",
+                title = "PROFILES",
+                onClose = onDismiss,
+                muted = muted,
+                hapticsEnabled = hapticsEnabled
+            )
 
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +132,7 @@ fun ProfilesSheet(
                 Spacer(Modifier.width(8.dp))
                 TactileSurface(
                     modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = SignalOrange,
                     muted = muted,
                     hapticsEnabled = hapticsEnabled,
@@ -153,7 +143,7 @@ fun ProfilesSheet(
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = remoteIcon("edit"),
+                            imageVector = remoteIcon("plus"),
                             contentDescription = "Create profile",
                             tint = Ink
                         )
@@ -169,12 +159,12 @@ fun ProfilesSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Paper)
                         .border(
-                            if (active) 2.dp else 1.dp,
+                            if (active) 1.5.dp else 1.dp,
                             if (active) SignalOrange else Hairline,
-                            RoundedCornerShape(22.dp)
+                            RoundedCornerShape(18.dp)
                         )
                         .padding(14.dp)
                 ) {
@@ -372,12 +362,12 @@ private fun ProfileChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) Ink else Color.Transparent)
-            .border(1.dp, if (selected) Ink else Ink.copy(alpha = 0.22f), shape)
+            .background(if (selected) Ink else PaperLight)
+            .border(1.dp, if (selected) Ink else Ink.copy(alpha = 0.16f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,9 +136,10 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .border(1.dp, Hairline.copy(alpha = 0.7f), RoundedCornerShape(26.dp))
+                        .padding(horizontal = 10.dp)
+                        .shadow(12.dp, RoundedCornerShape(24.dp), clip = false)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, Hairline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
                 )
 
                 AnimatedVisibility(
@@ -256,15 +259,20 @@ private fun ProTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .padding(top = 10.dp, bottom = 8.dp)
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SignalOrange),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFFF7A4D), SignalOrange, Color(0xFFC43D1A))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -273,21 +281,22 @@ private fun ProTopBar(
                     color = Ink
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "PROREMOTE",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 1
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "HARDWARE STUDIO",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Ink.copy(alpha = 0.45f)
+                    color = Ink.copy(alpha = 0.42f)
                 )
             }
             ModeSwitch(editMode = editMode, onMode = onMode)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             TopIconKey(
                 icon = if (muted) "mute" else "audio",
                 active = muted,
@@ -298,27 +307,27 @@ private fun ProTopBar(
             )
         }
 
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(11.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(PaperDeep.copy(alpha = 0.6f))
-                    .border(1.dp, Hairline.copy(alpha = 0.7f), RoundedCornerShape(percent = 50))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PaperLight.copy(alpha = 0.66f))
+                    .border(1.dp, Hairline.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
                     .clickable(onClick = onProfiles)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 12.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     Modifier
-                        .size(9.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
                         .background(chassisStyle?.shell ?: SignalOrange)
-                        .border(1.dp, Ink.copy(alpha = 0.35f), CircleShape)
+                        .border(1.dp, Ink.copy(alpha = 0.30f), CircleShape)
                 )
-                Spacer(Modifier.width(7.dp))
+                Spacer(Modifier.width(8.dp))
                 if (activeProfile != null && editMode) {
                     InlineName(
                         name = activeProfile.name,
@@ -336,13 +345,21 @@ private fun ProTopBar(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = remoteIcon("dropdown"),
-                    contentDescription = "Profiles",
-                    tint = Ink.copy(alpha = 0.6f),
-                    modifier = Modifier.size(16.dp)
-                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Ink.copy(alpha = 0.06f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = remoteIcon("dropdown"),
+                        contentDescription = "Profiles",
+                        tint = Ink.copy(alpha = 0.58f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             TopIconKey(
@@ -361,8 +378,9 @@ private fun ProTopBar(
 private fun ModeSwitch(editMode: Boolean, onMode: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(12.dp))
             .background(Ink)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
             .padding(3.dp)
     ) {
         ModeSegment("USE", !editMode) { onMode(false) }
@@ -374,15 +392,15 @@ private fun ModeSwitch(editMode: Boolean, onMode: (Boolean) -> Unit) {
 private fun ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(9.dp))
             .background(if (selected) SignalOrange else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) Ink else Cream.copy(alpha = 0.65f)
+            color = if (selected) Ink else Cream.copy(alpha = 0.52f)
         )
     }
 }
@@ -397,11 +415,12 @@ private fun TopIconKey(
     onClick: () -> Unit
 ) {
     TactileSurface(
-        modifier = Modifier.size(38.dp),
+        modifier = Modifier.size(36.dp),
         shape = CircleShape,
-        color = if (active) Mustard else PaperDeep,
+        color = if (active) Mustard else PaperLight,
         muted = muted,
         hapticsEnabled = hapticsEnabled,
+        pressedScale = 0.90f,
         onClick = onClick
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -409,7 +428,7 @@ private fun TopIconKey(
                 imageVector = remoteIcon(icon),
                 contentDescription = contentDescription,
                 tint = Ink,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
         }
     }
@@ -427,99 +446,126 @@ private fun StudioToolbar(
     onLayerSelected: (Boolean) -> Unit,
     onAddElement: (ElementKind) -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ToolbarRow(label = "SPAWN") {
+            ButtonShape.entries.forEach { shape ->
+                ToolbarKey(
+                    label = shapeToolbarLabel(shape),
+                    icon = shapeToolbarIcon(shape),
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = { onAddShape(shape) }
+                )
+            }
+        }
+
+        ToolbarRow(label = "TOOLS") {
+            ToolbarKey(
+                label = null,
+                icon = "grid",
+                selected = settings.snapToGrid,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = onToggleSnap
+            )
+            ToolbarKey(
+                label = null,
+                icon = "drag",
+                selected = settings.smartGuides,
+                muted = settings.muted,
+                hapticsEnabled = settings.hapticsEnabled,
+                onClick = onToggleGuides
+            )
+
+            if (selected) {
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(Hairline)
+                )
+                ToolbarKey(
+                    label = "SYMBOL",
+                    icon = "star",
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = { onAddElement(ElementKind.Symbol) }
+                )
+                ToolbarKey(
+                    label = "TEXT",
+                    icon = "edit",
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = { onAddElement(ElementKind.Text) }
+                )
+                ToolbarKey(
+                    label = "EDIT",
+                    icon = "edit",
+                    selected = true,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = onEditSelected
+                )
+                ToolbarKey(
+                    label = "DUP",
+                    icon = "check",
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = onDuplicateSelected
+                )
+                ToolbarKey(
+                    label = "FRONT",
+                    icon = "up",
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = { onLayerSelected(true) }
+                )
+                ToolbarKey(
+                    label = "BACK",
+                    icon = "down",
+                    selected = false,
+                    muted = settings.muted,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    onClick = { onLayerSelected(false) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarRow(
+    label: String,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ButtonShape.entries.forEach { shape ->
-            ToolbarKey(
-                label = shapeToolbarLabel(shape),
-                icon = shapeToolbarIcon(shape),
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onAddShape(shape) }
-            )
-        }
-
-        Box(
-            Modifier
-                .width(1.dp)
-                .height(26.dp)
-                .background(Hairline)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Ink.copy(alpha = 0.38f),
+            modifier = Modifier.width(48.dp)
         )
-
-        ToolbarKey(
-            label = null,
-            icon = "grid",
-            selected = settings.snapToGrid,
-            muted = settings.muted,
-            hapticsEnabled = settings.hapticsEnabled,
-            onClick = onToggleSnap
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
         )
-        ToolbarKey(
-            label = null,
-            icon = "drag",
-            selected = settings.smartGuides,
-            muted = settings.muted,
-            hapticsEnabled = settings.hapticsEnabled,
-            onClick = onToggleGuides
-        )
-
-        if (selected) {
-            ToolbarKey(
-                label = "SYMBOL",
-                icon = "star",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onAddElement(ElementKind.Symbol) }
-            )
-            ToolbarKey(
-                label = "TEXT",
-                icon = "edit",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onAddElement(ElementKind.Text) }
-            )
-            ToolbarKey(
-                label = "EDIT",
-                icon = "edit",
-                selected = true,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = onEditSelected
-            )
-            ToolbarKey(
-                label = "DUP",
-                icon = "check",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = onDuplicateSelected
-            )
-            ToolbarKey(
-                label = "FRONT",
-                icon = "up",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onLayerSelected(true) }
-            )
-            ToolbarKey(
-                label = "BACK",
-                icon = "down",
-                selected = false,
-                muted = settings.muted,
-                hapticsEnabled = settings.hapticsEnabled,
-                onClick = { onLayerSelected(false) }
-            )
-        }
     }
 }
 
@@ -533,9 +579,9 @@ private fun ToolbarKey(
     onClick: () -> Unit
 ) {
     TactileSurface(
-        modifier = Modifier.height(40.dp),
-        shape = RoundedCornerShape(percent = 50),
-        color = if (selected) Mustard else PaperLight,
+        modifier = Modifier.height(38.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) Ink else PaperLight,
         muted = muted,
         hapticsEnabled = hapticsEnabled,
         pressedScale = 0.93f,
@@ -544,21 +590,21 @@ private fun ToolbarKey(
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = if (label == null) 12.dp else 11.dp),
+                .padding(horizontal = if (label == null) 10.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = remoteIcon(icon),
                 contentDescription = label,
-                tint = Ink,
-                modifier = Modifier.size(15.dp)
+                tint = if (selected) Cream else Ink,
+                modifier = Modifier.size(14.dp)
             )
             if (label != null) {
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Ink,
+                    color = if (selected) Cream else Ink,
                     maxLines = 1
                 )
             }

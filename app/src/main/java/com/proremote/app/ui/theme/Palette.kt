@@ -2,21 +2,23 @@ package com.proremote.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Paper = Color(0xFFEDE8DE)
-val PaperDeep = Color(0xFFE2DBCE)
-val PaperLight = Color(0xFFF7F3EA)
-val Ink = Color(0xFF1C1B18)
-val InkSoft = Color(0xFF4A463E)
-val Rubber = Color(0xFF252522)
-val RubberLight = Color(0xFF3A3832)
-val SignalOrange = Color(0xFFF25C2A)
-val Mustard = Color(0xFFF2B441)
-val Sage = Color(0xFFA8B5A0)
-val Sky = Color(0xFF9DB4C0)
-val Oxblood = Color(0xFF7B332F)
-val Cream = Color(0xFFF5F1E8)
-val GridDot = Color(0x33201F1B)
-val Hairline = Color(0xFFC9C1B2)
+val Paper = Color(0xFFF2EEE4)
+val PaperDeep = Color(0xFFE5DED0)
+val PaperLight = Color(0xFFFAF7F0)
+val Ink = Color(0xFF181713)
+val InkSoft = Color(0xFF4A453C)
+val Rubber = Color(0xFF23221E)
+val RubberLight = Color(0xFF37352F)
+val SignalOrange = Color(0xFFF0542B)
+val Mustard = Color(0xFFE7B24A)
+val Sage = Color(0xFFA5B09B)
+val Sky = Color(0xFF94A9B5)
+val Oxblood = Color(0xFF7D332C)
+val Cream = Color(0xFFF6F1E6)
+val GridDot = Color(0x2E1F1D18)
+val Hairline = Color(0xFFCBC2B2)
+val Graphite = Color(0xFF1E1D19)
+val Patina = Color(0xFF75836C)
 
 val SwatchPalette = listOf(
     Rubber,
