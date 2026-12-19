@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -321,7 +322,9 @@ private fun FloatingModeKey(
 ) {
     if (editing) {
         TactileSurface(
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier
+                .height(44.dp)
+                .wrapContentWidth(),
             shape = RoundedCornerShape(percent = 50),
             color = SignalOrange,
             muted = muted,
@@ -332,7 +335,7 @@ private fun FloatingModeKey(
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .wrapContentWidth()
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
