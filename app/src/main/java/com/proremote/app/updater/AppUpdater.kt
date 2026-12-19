@@ -1,14 +1,8 @@
 package com.proremote.app.updater
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageInstaller
-import android.os.Build
-import androidx.core.content.FileProvider
 import com.proremote.app.BuildConfig
 import java.io.File
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -16,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -24,14 +17,15 @@ import kotlinx.serialization.json.Json
 
 data class UpdateInfo(
     val downloadUrl: String,
-    val updatedAt: String
-)
+    val updatedAt: String,
+    val sha: String = ""
+) {
+    /** Stable identity for the update, used by the singleton download lock. */
+    val targetKey: String get() = sha.ifBlank { updatedAt }
+}
 
 data class UpdateState(
-    val info: UpdateInfo? = null,
-    val downloading: Boolean = false,
-    val installing: Boolean = false,
-    val progress: Float = 0f
+    val info: UpdateInfo? = null
 )
 
 @Serializable
@@ -49,7 +43,11 @@ private data class GithubAsset(
 )
 
 /**
- * Launch-only GitHub release checker and in-place APK installer.
+ * Launch-only GitHub release checker.
+ *
+ * Checking only decides whether the Update Available card should appear.
+ * Downloading, progress notifications and installer handoff are delegated to
+ * [UpdateDownloadService] so dismissing the card never cancels the update.
  * Every network failure is silent: offline launches stay on the plain canvas.
  */
 class AppUpdater(context: Context) {
@@ -61,6 +59,13 @@ class AppUpdater(context: Context) {
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     suspend fun launchCheck() = withContext(Dispatchers.IO) {
+        // Reopening from Recent Tabs while an update is active must not show
+        // the card again or start a second download.
+        if (UpdateDownloadState.hasActive(appContext)) {
+            UpdateDownloadService.resumeIfNeeded(appContext)
+            return@withContext
+        }
+
         cleanupUpdates()
         val release = fetchRelease() ?: return@withContext
         // The workflow stamps the commit SHA into the release body. When the
@@ -79,7 +84,14 @@ class AppUpdater(context: Context) {
         val releaseTime = parseTimestamp(updatedAt) ?: return@withContext
         val buildTime = parseTimestamp(BuildConfig.BUILD_TIMESTAMP) ?: return@withContext
         if (releaseTime > buildTime + SELF_TRIGGER_BUFFER_MS) {
-            _state.value = UpdateState(info = UpdateInfo(asset.browserDownloadUrl, updatedAt))
+            val sha = COMMIT_SHA.find(release.body)?.groupValues?.getOrNull(1).orEmpty()
+            _state.value = UpdateState(
+                UpdateInfo(
+                    downloadUrl = asset.browserDownloadUrl,
+                    updatedAt = updatedAt,
+                    sha = sha
+                )
+            )
         }
     }
 
@@ -87,26 +99,14 @@ class AppUpdater(context: Context) {
         _state.value = UpdateState()
     }
 
-    suspend fun downloadAndInstall() = withContext(Dispatchers.IO) {
-        val info = _state.value.info ?: return@withContext
-        if (_state.value.downloading || _state.value.installing) return@withContext
-        _state.update { it.copy(downloading = true, progress = 0f) }
-
-        val directory = File(appContext.cacheDir, UPDATE_DIR).apply { mkdirs() }
-        val apk = File(directory, APK_NAME)
-        try {
-            download(info.downloadUrl, apk) { fraction ->
-                _state.update { it.copy(progress = fraction) }
-            }
-            if (!apk.exists() || apk.length() == 0L) {
-                throw IOException("Empty update download")
-            }
-            _state.update { it.copy(downloading = false, installing = true, progress = 1f) }
-            install(apk)
-        } catch (error: Exception) {
-            apk.delete()
-            _state.value = UpdateState()
-        }
+    /**
+     * Dismisses the card immediately and hands the download to the foreground
+     * service. The service owns every failure path from here on.
+     */
+    fun startUpdate() {
+        val info = _state.value.info ?: return
+        _state.value = UpdateState()
+        UpdateDownloadService.start(appContext, info)
     }
 
     private fun fetchRelease(): GithubRelease? {
@@ -126,90 +126,9 @@ class AppUpdater(context: Context) {
         }
     }
 
-    private fun download(url: String, target: File, onProgress: (Float) -> Unit) {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = DOWNLOAD_TIMEOUT_MS
-            connection.setRequestProperty("Accept", "application/octet-stream")
-            connection.setRequestProperty("User-Agent", "ProRemote-Android")
-            if (connection.responseCode !in 200..299) {
-                throw IOException("Update download failed: ${connection.responseCode}")
-            }
-            val total = connection.contentLengthLong
-            connection.inputStream.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        written += read
-                        if (total > 0) {
-                            onProgress((written.toFloat() / total).coerceIn(0f, 1f))
-                        }
-                    }
-                }
-            }
-            onProgress(1f)
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun install(apk: File) {
-        val installer = appContext.packageManager.packageInstaller
-        try {
-            val params = PackageInstaller.SessionParams(
-                PackageInstaller.SessionParams.MODE_FULL_INSTALL
-            ).apply {
-                setAppPackageName(appContext.packageName)
-            }
-            val sessionId = installer.createSession(params)
-            installer.openSession(sessionId).use { session ->
-                session.openWrite(APK_NAME, 0L, apk.length()).use { output ->
-                    apk.inputStream().use { input -> input.copyTo(output) }
-                    session.fsync(output)
-                }
-                val callback = Intent(appContext, UpdateInstallReceiver::class.java)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                val pending = PendingIntent.getBroadcast(appContext, sessionId, callback, flags)
-                session.commit(pending.intentSender)
-            }
-            // PackageInstaller owns the copied session data, so the cache file is
-            // no longer needed the moment the session is committed.
-            apk.delete()
-            _state.value = UpdateState()
-        } catch (error: Exception) {
-            openInstallerFallback(apk)
-        }
-    }
-
-    private fun openInstallerFallback(apk: File) {
-        try {
-            val uri = FileProvider.getUriForFile(
-                appContext,
-                "${appContext.packageName}.fileprovider",
-                apk
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-                )
-            }
-            appContext.startActivity(intent)
-        } catch (error: Exception) {
-            apk.delete()
-        } finally {
-            _state.value = UpdateState()
-        }
-    }
-
     private fun cleanupUpdates() {
+        // Only sweep stale files when no download owns the updates directory.
+        if (UpdateDownloadState.hasActive(appContext)) return
         val directory = File(appContext.cacheDir, UPDATE_DIR)
         if (!directory.exists()) return
         directory.listFiles()?.forEach { file ->
@@ -227,8 +146,8 @@ class AppUpdater(context: Context) {
         const val UPDATE_DIR = "updates"
         const val RELEASE_API =
             "https://api.github.com/repos/namviat/ProRemote/releases/tags/latest-dev"
-        const val TIMEOUT_MS = 5_000
-        const val DOWNLOAD_TIMEOUT_MS = 20_000
+        const val TIMEOUT_MS = 15_000
         const val SELF_TRIGGER_BUFFER_MS = 60_000L
+        val COMMIT_SHA = Regex("(?i)\\bcommit\\s+([0-9a-f]{7,40})\\b")
     }
 }

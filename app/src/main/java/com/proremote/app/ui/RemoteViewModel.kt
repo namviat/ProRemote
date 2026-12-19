@@ -81,9 +81,7 @@ class RemoteViewModel(
 
     fun dismissUpdate() = updater.dismiss()
 
-    fun startUpdate() {
-        viewModelScope.launch { updater.downloadAndInstall() }
-    }
+    fun startUpdate() = updater.startUpdate()
 
     fun setEditMode(enabled: Boolean) {
         _ui.update {

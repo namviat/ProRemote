@@ -1,5 +1,10 @@
 package com.proremote.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,11 +64,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
 import com.proremote.app.data.ButtonShape
@@ -88,8 +95,6 @@ import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
-import com.proremote.app.updater.UpdateState
-import kotlin.math.roundToInt
 
 private val MenuSurface = Color(0xFFF7F5F0)
 private val Signal = Color(0xFFFF5500)
@@ -104,6 +109,10 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
     var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     LaunchedEffect(ui.editMode) {
         if (ui.editMode) menuOpen = false
@@ -202,9 +211,20 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
 
             if (update.info != null && !ui.editMode && !menuOpen) {
                 UpdateAvailableCard(
-                    state = update,
                     onLater = { viewModel.dismissUpdate() },
-                    onUpdate = { viewModel.startUpdate() },
+                    onUpdate = {
+                        viewModel.startUpdate()
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                            )
+                        }
+                    },
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -376,14 +396,10 @@ private fun FloatingModeKey(
 
 @Composable
 private fun UpdateAvailableCard(
-    state: UpdateState,
     onLater: () -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val busy = state.downloading || state.installing
-    val progress = state.progress.coerceIn(0f, 1f)
-
     TactileSurface(
         modifier = modifier
             .fillMaxWidth(0.86f)
@@ -427,56 +443,21 @@ private fun UpdateAvailableCard(
             )
             Spacer(Modifier.height(14.dp))
 
-            if (busy) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (state.installing) {
-                            "LAUNCHING INSTALLER..."
-                        } else {
-                            "DOWNLOADING UPDATE..."
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Ink.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${(progress * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Ink
-                    )
-                }
-                Spacer(Modifier.height(7.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(PaperDeep)
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(SignalOrange)
-                    )
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    UpdateKey(
-                        label = "LATER",
-                        color = PaperDeep,
-                        textColor = Ink,
-                        modifier = Modifier.weight(1f),
-                        onClick = onLater
-                    )
-                    UpdateKey(
-                        label = "UPDATE",
-                        color = SignalOrange,
-                        textColor = Ink,
-                        modifier = Modifier.weight(1f),
-                        onClick = onUpdate
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UpdateKey(
+                    label = "LATER",
+                    color = PaperDeep,
+                    textColor = Ink,
+                    modifier = Modifier.weight(1f),
+                    onClick = onLater
+                )
+                UpdateKey(
+                    label = "UPDATE",
+                    color = SignalOrange,
+                    textColor = Ink,
+                    modifier = Modifier.weight(1f),
+                    onClick = onUpdate
+                )
             }
         }
     }
