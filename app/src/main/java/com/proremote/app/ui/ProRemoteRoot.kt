@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -37,8 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,19 +96,10 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val store by viewModel.store.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hardware by viewModel.hardwareStatus.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     val activeProfile = store.activeProfile
     val settings = store.settings
-    val message = ui.message
     var menuOpen by remember { mutableStateOf(false) }
     var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
-
-    LaunchedEffect(message?.id) {
-        if (message != null) {
-            snackbarHostState.showSnackbar(message.text)
-            viewModel.clearMessage(message.id)
-        }
-    }
 
     LaunchedEffect(ui.editMode) {
         if (ui.editMode) menuOpen = false
@@ -236,14 +226,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     }
                 )
             }
-
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-            )
         }
 
         ui.editingButtonId?.let { id ->
@@ -333,24 +315,27 @@ private fun FloatingModeKey(
             elevation = 7.dp,
             onClick = onClick
         ) {
-            Row(
+            Box(
                 modifier = Modifier
+                    .fillMaxHeight()
                     .wrapContentWidth()
                     .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = remoteIcon("check"),
-                    contentDescription = null,
-                    tint = Ink,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "DONE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Ink
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = remoteIcon("check"),
+                        contentDescription = null,
+                        tint = Ink,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "DONE",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Ink
+                    )
+                }
             }
         }
     } else {

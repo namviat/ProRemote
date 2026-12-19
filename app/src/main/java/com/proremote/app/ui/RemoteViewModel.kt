@@ -37,8 +37,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class UiMessage(val id: Long, val text: String)
-
 data class EditorUiState(
     val editMode: Boolean = false,
     val selectedButtonId: String? = null,
@@ -46,8 +44,7 @@ data class EditorUiState(
     val editingButtonId: String? = null,
     val showProfiles: Boolean = false,
     val showHardware: Boolean = false,
-    val showSwitcher: Boolean = false,
-    val message: UiMessage? = null
+    val showSwitcher: Boolean = false
 )
 
 class RemoteViewModel(
@@ -67,25 +64,12 @@ class RemoteViewModel(
     private val _hardwareStatus = MutableStateFlow(HardwareStatus())
     val hardwareStatus: StateFlow<HardwareStatus> = _hardwareStatus.asStateFlow()
 
-    private var nextMessageId = 0L
-
     init {
         viewModelScope.launch {
             while (isActive) {
                 _hardwareStatus.value = withContext(Dispatchers.IO) { hardware.detect() }
                 delay(2_500)
             }
-        }
-    }
-
-    fun notify(text: String) {
-        nextMessageId += 1
-        _ui.update { it.copy(message = UiMessage(nextMessageId, text)) }
-    }
-
-    fun clearMessage(id: Long) {
-        _ui.update { state ->
-            if (state.message?.id == id) state.copy(message = null) else state
         }
     }
 
@@ -157,7 +141,6 @@ class RemoteViewModel(
                 editingButtonId = null
             )
         }
-        notify("$cleanName created · spawn your first key")
     }
 
     private fun nextRemoteName(profiles: List<RemoteProfile>): String {
