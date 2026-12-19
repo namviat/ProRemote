@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +65,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,7 +85,6 @@ import com.proremote.app.data.zoneLayout
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrCodec
 import com.proremote.app.ir.IrParseResult
-import com.proremote.app.ir.LearnOutcome
 import com.proremote.app.ui.components.RemoteButtonView
 import com.proremote.app.ui.components.RemoteIconLibrary
 import com.proremote.app.ui.components.RemoteSymbol
@@ -90,12 +98,14 @@ import com.proremote.app.ui.theme.Graphite
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.Mustard
+import com.proremote.app.ui.theme.Oxblood
 import com.proremote.app.ui.theme.Paper
 import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.SwatchPalette
 import java.util.UUID
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -103,15 +113,15 @@ import kotlin.math.roundToInt
 @Composable
 fun ButtonEditorSheet(
     button: RemoteButton,
-    learning: Boolean,
     hardwareStatus: HardwareStatus,
     muted: Boolean,
     hapticsEnabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (RemoteButton) -> Unit,
-    onDuplicate: (String) -> Unit,
-    onLayer: (String, Boolean) -> Unit,
-    onLearn: suspend () -> LearnOutcome
+    onCaptureLoop: suspend (
+        onFrame: (IrSignal, String) -> Unit,
+        onNotice: (String) -> Unit
+    ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember(button.id) { mutableStateOf(button) }
@@ -121,6 +131,9 @@ fun ButtonEditorSheet(
     }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var capturing by remember { mutableStateOf(false) }
+    var captureJob by remember { mutableStateOf<Job?>(null) }
 
     fun updateDraft(next: RemoteButton) {
         draft = next
@@ -147,6 +160,9 @@ fun ButtonEditorSheet(
     }
 
     LaunchedEffect(button.id, activeZone) {
+        captureJob?.cancel()
+        captureJob = null
+        capturing = false
         val signal = draft.signalForZone(activeZone)
         manualSignalText = signal?.hexCode?.takeIf { it.isNotBlank() }
             ?: signal?.pattern?.joinToString(", ").orEmpty()
@@ -189,44 +205,48 @@ fun ButtonEditorSheet(
         }
     }
 
-    fun applyManual(announce: Boolean): Boolean {
+    fun assignManual() {
         val text = manualSignalText.trim()
         if (text.isEmpty()) {
             applySignal(null)
-            parseMessage = null
-            return true
+            parseMessage = "SIGNAL CLEARED"
+            return
         }
-        return when (val result = IrCodec.parseAny(text)) {
+        when (val result = IrCodec.parseAny(text)) {
             is IrParseResult.Success -> {
                 updateDraft(draft.withZoneSignal(activeZone, result.signal))
-                if (announce) {
-                    parseMessage = "ASSIGNED · ${result.signal.frequencyHz / 1000} kHz"
-                }
-                true
+                parseMessage =
+                    "ASSIGNED · ${activeZone.label} · ${result.signal.frequencyHz / 1000} kHz"
             }
-            is IrParseResult.Error -> {
-                parseMessage = result.message
-                false
-            }
+            is IrParseResult.Error -> parseMessage = result.message
         }
     }
 
-    fun launchLearn() {
-        val target = activeZone
-        scope.launch {
-            val outcome = onLearn()
-            when (outcome) {
-                is LearnOutcome.Learned -> {
-                    updateDraft(draft.withZoneSignal(target, outcome.signal))
-                    manualSignalText = outcome.signal.hexCode?.takeIf { it.isNotBlank() }
-                        ?: outcome.signal.pattern.joinToString(", ")
-                    parseMessage = "LEARNED · ${outcome.receiver}"
-                }
-                is LearnOutcome.NeedsPermission -> parseMessage = outcome.message
-                is LearnOutcome.NoReceiver -> parseMessage = outcome.message
-                is LearnOutcome.Failed -> parseMessage = outcome.message
-                LearnOutcome.Timeout -> parseMessage =
-                    "No signal captured. Point your remote at the receiver and try again."
+    fun stopCapture(message: String? = "CAPTURE STOPPED · LAST CODE KEPT") {
+        captureJob?.cancel()
+        captureJob = null
+        capturing = false
+        if (message != null) parseMessage = message
+    }
+
+    fun beginCapture() {
+        if (capturing) return
+        capturing = true
+        parseMessage = "LISTENING · POINT YOUR REMOTE AT THE RECEIVER"
+        captureJob = scope.launch {
+            try {
+                onCaptureLoop(
+                    { signal, receiver ->
+                        manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
+                            ?: signal.pattern.joinToString(", ")
+                        parseMessage =
+                            "CAPTURED · $receiver · ${signal.frequencyHz / 1000} kHz"
+                    },
+                    { notice -> parseMessage = notice }
+                )
+            } finally {
+                capturing = false
+                captureJob = null
             }
         }
     }
@@ -234,22 +254,31 @@ fun ButtonEditorSheet(
     val recordPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) launchLearn() else parseMessage = "Microphone permission is required for 3.5 mm learning."
+        if (granted) {
+            beginCapture()
+        } else {
+            parseMessage = "Microphone permission is required for 3.5 mm capture."
+        }
     }
 
-    fun requestLearn() {
+    fun requestCapture() {
+        if (capturing) {
+            stopCapture()
+            return
+        }
         val needsMic = hardwareStatus.usbReceivers.isEmpty() && hardwareStatus.audioInput
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (needsMic && !hasMic) {
             recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            launchLearn()
+            beginCapture()
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = {
+            stopCapture(message = null)
             onSave(draft)
             onDismiss()
         },
@@ -268,6 +297,7 @@ fun ButtonEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(PaperLight)
+                    .statusBarsPadding()
                     .padding(horizontal = 20.dp)
             ) {
                 Row(
@@ -292,6 +322,7 @@ fun ButtonEditorSheet(
                         hapticsEnabled = hapticsEnabled,
                         pressedScale = 0.90f,
                         onClick = {
+                            stopCapture(message = null)
                             onSave(draft)
                             onDismiss()
                         }
@@ -452,66 +483,28 @@ fun ButtonEditorSheet(
             } else {
                 IrTab(
                     zone = activeZone,
-                    signal = draft.signalForZone(activeZone),
-                    learning = learning,
+                    capturing = capturing,
                     parseMessage = parseMessage,
                     manualText = manualSignalText,
                     onManualText = { text ->
                         manualSignalText = text
-                        parseMessage = null
-                        if (text.isNotBlank()) {
-                            when (val result = IrCodec.parseAny(text)) {
-                                is IrParseResult.Success -> updateDraft(
-                                    draft.withZoneSignal(activeZone, result.signal)
-                                )
-                                is IrParseResult.Error -> Unit
-                            }
+                        parseMessage = when (val result = IrCodec.parseAny(text)) {
+                            is IrParseResult.Success -> "READY · ${result.signal.summary()}"
+                            is IrParseResult.Error -> if (text.isBlank()) null else "INCOMPLETE · ${result.message}"
                         }
                     },
-                    onApply = { applyManual(announce = true) },
-                    onLearn = { requestLearn() },
                     onClear = {
                         applySignal(null)
                         manualSignalText = ""
-                        parseMessage = null
+                        parseMessage = "SIGNAL CLEARED"
+                    },
+                    onToggleCapture = { requestCapture() },
+                    onAssign = {
+                        assignManual()
+                        if (parseMessage?.startsWith("ASSIGNED") == true) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                     }
-                )
-            }
-
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionKey(
-                    label = "DUPLICATE",
-                    color = PaperDeep,
-                    textColor = Ink,
-                    muted = muted,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDuplicate(draft.id)
-                        onDismiss()
-                    }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionKey(
-                    label = "LAYER BACK",
-                    color = PaperDeep,
-                    textColor = Ink,
-                    muted = muted,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onLayer(draft.id, false) }
-                )
-                ActionKey(
-                    label = "LAYER FRONT",
-                    color = Mustard,
-                    textColor = Ink,
-                    muted = muted,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onLayer(draft.id, true) }
                 )
             }
             }
@@ -1014,25 +1007,18 @@ private fun EditorCard(
 @Composable
 private fun IrTab(
     zone: ButtonZone,
-    signal: IrSignal?,
-    learning: Boolean,
+    capturing: Boolean,
     parseMessage: String?,
     manualText: String,
     onManualText: (String) -> Unit,
-    onApply: () -> Unit,
-    onLearn: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onToggleCapture: () -> Unit,
+    onAssign: () -> Unit
 ) {
-    var codeMode by remember(zone) { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 14.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(Graphite, Color(0xFF12110E))))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-            .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1049,71 +1035,58 @@ private fun IrTab(
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "ASSIGNED SIGNAL",
+                text = "UNIVERSAL IR INPUT",
                 style = MaterialTheme.typography.labelSmall,
-                color = Cream.copy(alpha = 0.42f)
+                color = Ink.copy(alpha = 0.45f)
             )
+            Spacer(Modifier.weight(1f))
+            if (capturing) LiveCaptureBadge()
         }
+
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = signal?.hexCode?.takeIf { it.isNotBlank() }
-                ?: signal?.pattern?.let { "${it.size} PULSES" }
-                ?: "NO SIGNAL ASSIGNED",
-            style = MaterialTheme.typography.titleMedium,
-            color = Cream
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = signal?.let {
-                "${it.frequencyHz / 1000}.${(it.frequencyHz % 1000) / 100} kHz · ${it.pattern.size} pulses"
-            } ?: "TAP CODE TO ASSIGN A PRESET OR RAW PATTERN",
-            style = MaterialTheme.typography.labelSmall,
-            color = Cream.copy(alpha = 0.45f)
-        )
-    }
 
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionKey(
-            label = if (learning) "LISTENING…" else "CAPTURE",
-            color = Mustard,
-            textColor = Ink,
-            muted = false,
-            hapticsEnabled = true,
-            enabled = !learning,
-            loading = learning,
-            modifier = Modifier.weight(1f),
-            onClick = onLearn
-        )
-        ActionKey(
-            label = "CODE",
-            color = if (codeMode) Ink else PaperDeep,
-            textColor = if (codeMode) Cream else Ink,
-            muted = false,
-            hapticsEnabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { codeMode = !codeMode }
-        )
-        ActionKey(
-            label = "CLEAR",
-            color = PaperDeep,
-            textColor = Ink,
-            muted = false,
-            hapticsEnabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = onClear
-        )
-    }
-
-    if (codeMode) {
-        Spacer(Modifier.height(12.dp))
-        StudioField(
+        OutlinedTextField(
             value = manualText,
             onValueChange = onManualText,
-            label = "NEC HEX · PRONTO HEX · RAW",
-            placeholder = "0x20DF10EF · 0000 006D … · 9000, 4500 …"
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = {
+                Text("NEC HEX · PRONTO HEX · RAW", style = MaterialTheme.typography.labelSmall)
+            },
+            placeholder = {
+                Text(
+                    text = "0x20DF10EF · 0000 006D … · 9000, 4500 …",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Ink.copy(alpha = 0.38f)
+                )
+            },
+            trailingIcon = {
+                if (manualText.isNotEmpty()) {
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            imageVector = remoteIcon("close"),
+                            contentDescription = "Clear IR code",
+                            tint = Ink.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            shape = RoundedCornerShape(12.dp),
+            colors = fieldColors()
         )
+
+        Spacer(Modifier.height(10.dp))
+
+        CaptureToggle(
+            active = capturing,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onToggleCapture
+        )
+
         Spacer(Modifier.height(8.dp))
+
         ActionKey(
             label = "ASSIGN TO ${zone.label}",
             color = SignalOrange,
@@ -1121,16 +1094,89 @@ private fun IrTab(
             muted = false,
             hapticsEnabled = true,
             modifier = Modifier.fillMaxWidth(),
-            onClick = onApply
+            onClick = onAssign
         )
-    }
 
-    if (parseMessage != null) {
-        Spacer(Modifier.height(12.dp))
+        if (parseMessage != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = parseMessage,
+                style = MaterialTheme.typography.labelMedium,
+                color = Ink.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CaptureToggle(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    TactileSurface(
+        modifier = modifier.height(48.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) Oxblood else Mustard,
+        muted = false,
+        hapticsEnabled = true,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (active) {
+                LiveDot(color = Cream)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(
+                    imageVector = remoteIcon("mic"),
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                text = if (active) "STOP CAPTURE" else "AUTO CAPTURE",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) Cream else Ink
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveDot(color: Color) {
+    val transition = rememberInfiniteTransition(label = "capture-pulse")
+    val alpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "capture-alpha"
+    )
+    Box(
+        Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = alpha))
+    )
+}
+
+@Composable
+private fun LiveCaptureBadge() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LiveDot(color = Oxblood)
+        Spacer(Modifier.width(6.dp))
         Text(
-            text = parseMessage,
-            style = MaterialTheme.typography.labelMedium,
-            color = Ink.copy(alpha = 0.6f)
+            text = "LIVE",
+            style = MaterialTheme.typography.labelSmall,
+            color = Oxblood
         )
     }
 }

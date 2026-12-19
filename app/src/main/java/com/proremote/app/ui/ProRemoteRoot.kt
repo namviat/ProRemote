@@ -77,6 +77,7 @@ import com.proremote.app.ui.screens.HardwareSheet
 import com.proremote.app.ui.screens.ProfilesSheet
 import com.proremote.app.ui.screens.RemoteSwitcherOverlay
 import com.proremote.app.ui.screens.StudioCanvas
+import com.proremote.app.ui.screens.StudioCanvasMetrics
 import com.proremote.app.ui.theme.Cream
 import com.proremote.app.ui.theme.Hairline
 import com.proremote.app.ui.theme.Ink
@@ -100,6 +101,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val settings = store.settings
     val message = ui.message
     var menuOpen by remember { mutableStateOf(false) }
+    var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
 
     LaunchedEffect(message?.id) {
         if (message != null) {
@@ -146,6 +148,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onFireRepeat = { button, direction ->
                         viewModel.fire(button, direction, repeat = true)
                     },
+                    onMetrics = { canvasMetrics = it },
                     modifier = Modifier.weight(1f)
                 )
 
@@ -160,7 +163,14 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                         selected = ui.selectedButtonId != null,
                         muted = settings.muted,
                         hapticsEnabled = settings.hapticsEnabled,
-                        onAddShape = { viewModel.addButton(it) },
+                        onAddShape = { shape ->
+                            viewModel.addButton(
+                                shape = shape,
+                                canvasWidthDp = canvasMetrics.widthDp,
+                                canvasHeightDp = canvasMetrics.heightDp,
+                                topInsetDp = canvasMetrics.topInsetDp
+                            )
+                        },
                         onToggleSnap = { viewModel.toggleSnap() },
                         onToggleGuides = { viewModel.toggleSmartGuides() },
                         onDuplicate = { ui.selectedButtonId?.let { viewModel.duplicateButton(it) } },
@@ -239,7 +249,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
             activeProfile?.buttons?.firstOrNull { it.id == id }?.let { button ->
                 ButtonEditorSheet(
                     button = button,
-                    learning = ui.learning,
                     hardwareStatus = hardware,
                     muted = settings.muted,
                     hapticsEnabled = settings.hapticsEnabled,
@@ -247,9 +256,9 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                     onSave = { button ->
                         activeProfile?.id?.let { viewModel.updateButtonDebounced(it, button) }
                     },
-                    onDuplicate = { viewModel.duplicateButton(it) },
-                    onLayer = { buttonId, front -> viewModel.layerButton(buttonId, front) },
-                    onLearn = { viewModel.learnSignal() }
+                    onCaptureLoop = { onFrame, onNotice ->
+                        viewModel.captureLoop(onFrame, onNotice)
+                    }
                 )
             }
         }
@@ -310,34 +319,56 @@ private fun FloatingModeKey(
     hapticsEnabled: Boolean,
     onClick: () -> Unit
 ) {
-    TactileSurface(
-        modifier = Modifier.height(46.dp),
-        shape = RoundedCornerShape(percent = 50),
-        color = if (editing) SignalOrange else PaperLight,
-        muted = muted,
-        hapticsEnabled = hapticsEnabled,
-        pressedScale = 0.94f,
-        elevation = 7.dp,
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
+    if (editing) {
+        TactileSurface(
+            modifier = Modifier.height(44.dp),
+            shape = RoundedCornerShape(percent = 50),
+            color = SignalOrange,
+            muted = muted,
+            hapticsEnabled = hapticsEnabled,
+            pressedScale = 0.94f,
+            elevation = 7.dp,
+            onClick = onClick
         ) {
-            Icon(
-                imageVector = remoteIcon(if (editing) "check" else "menu"),
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = if (editing) "DONE" else "MENU",
-                style = MaterialTheme.typography.labelLarge,
-                color = Ink
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = remoteIcon("check"),
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "DONE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Ink
+                )
+            }
+        }
+    } else {
+        TactileSurface(
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            color = PaperLight,
+            muted = muted,
+            hapticsEnabled = hapticsEnabled,
+            pressedScale = 0.92f,
+            elevation = 7.dp,
+            onClick = onClick
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = remoteIcon("menu"),
+                    contentDescription = "Open menu",
+                    tint = Ink,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

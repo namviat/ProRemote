@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +85,12 @@ import kotlin.math.roundToInt
 
 private data class AlignmentGuide(val vertical: Boolean, val positionDp: Float)
 
+data class StudioCanvasMetrics(
+    val widthDp: Float = 0f,
+    val heightDp: Float = 0f,
+    val topInsetDp: Float = 0f
+)
+
 private enum class ResizeMode { Width, Height, Proportional }
 
 @Composable
@@ -103,6 +113,7 @@ fun StudioCanvas(
     onDeleteButton: (String) -> Unit,
     onFire: (RemoteButton, String) -> Unit,
     onFireRepeat: (RemoteButton, String) -> Unit = onFire,
+    onMetrics: (StudioCanvasMetrics) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val chassis = profile?.chassis ?: ChassisFinish.MatteCream
@@ -123,6 +134,16 @@ fun StudioCanvas(
         val grid = settings.gridSizeDp
         val density = LocalDensity.current
         val haptic = LocalHapticFeedback.current
+        val topInsetDp = with(density) {
+            max(
+                WindowInsets.statusBars.getTop(this),
+                WindowInsets.displayCutout.getTop(this)
+            ).toDp().value
+        }
+
+        LaunchedEffect(canvasWidthDp, canvasHeightDp, topInsetDp) {
+            onMetrics(StudioCanvasMetrics(canvasWidthDp, canvasHeightDp, topInsetDp))
+        }
 
         Box(
             modifier = Modifier

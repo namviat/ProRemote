@@ -3,6 +3,14 @@ package com.proremote.app.ir
 import android.content.Context
 import com.proremote.app.data.IrSignal
 import com.proremote.app.data.OutputPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 class IrHardwareManager(
     context: Context,
@@ -135,5 +143,62 @@ class IrHardwareManager(
         return LearnOutcome.NoReceiver(
             "No IR receiver detected. This phone has transmit-only IR hardware. Use manual entry or a brand preset instead."
         )
+    }
+
+    /**
+     * Keeps every connected IR receiver listening at once until the calling
+     * coroutine is cancelled. Each decoded frame is handed to [onFrame] with
+     * the receiver name; hardware notices go to [onNotice].
+     */
+    suspend fun captureLoop(
+        onFrame: suspend (IrSignal, String) -> Unit,
+        onNotice: suspend (String) -> Unit = {}
+    ) = supervisorScope {
+        val status = detect()
+        val jobs = mutableListOf<Job>()
+
+        if (status.usbReceivers.isNotEmpty()) {
+            jobs += launch(Dispatchers.IO) {
+                while (isActive) {
+                    try {
+                        val signal = usb.learn(timeoutMs = 2_400L)
+                        if (signal != null) onFrame(signal, "USB-C OTG receiver")
+                    } catch (error: UsbPermissionRequired) {
+                        onNotice(error.message ?: "USB permission is required.")
+                        break
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        delay(350)
+                    }
+                }
+            }
+        }
+
+        if (status.audioInput) {
+            jobs += launch(Dispatchers.IO) {
+                while (isActive) {
+                    try {
+                        val signal = audioJack.learn(timeoutMs = 2_400L)
+                        if (signal != null) onFrame(signal, "3.5 mm IR receiver")
+                    } catch (error: AudioPermissionRequired) {
+                        onNotice(error.message ?: "Microphone access is required.")
+                        break
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        delay(350)
+                    }
+                }
+            }
+        }
+
+        if (jobs.isEmpty()) {
+            onNotice(
+                "No IR receiver detected. Connect a USB-C OTG IR bridge or a 3.5 mm IR receiver."
+            )
+        } else {
+            jobs.joinAll()
+        }
     }
 }

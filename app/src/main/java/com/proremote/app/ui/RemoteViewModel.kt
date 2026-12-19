@@ -22,10 +22,10 @@ import com.proremote.app.data.directionKeys
 import com.proremote.app.data.zoneForDirection
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrHardwareManager
-import com.proremote.app.ir.LearnOutcome
 import com.proremote.app.ir.TransmitOutcome
 import com.proremote.app.ir.UsbIrHardware
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,8 +50,6 @@ data class EditorUiState(
     val showProfiles: Boolean = false,
     val showHardware: Boolean = false,
     val showSwitcher: Boolean = false,
-    val learning: Boolean = false,
-    val learningDirection: String? = null,
     val message: UiMessage? = null
 )
 
@@ -200,20 +198,47 @@ class RemoteViewModel(
         }
     }
 
-    fun addButton(shape: ButtonShape) {
+    fun addButton(
+        shape: ButtonShape,
+        canvasWidthDp: Float = 360f,
+        canvasHeightDp: Float = 560f,
+        topInsetDp: Float = 0f
+    ) {
         val id = UUID.randomUUID().toString()
         mutateActive { profile ->
+            val grid = store.value.settings.gridSizeDp.takeIf { it > 0f } ?: 8f
+            val width = shape.defaultWidth
+            val height = shape.defaultHeight
+            val canvasWidth = canvasWidthDp.takeIf { it > 0f } ?: 360f
+            val canvasHeight = canvasHeightDp.takeIf { it > 0f } ?: 560f
+            val visibleTop = topInsetDp.coerceIn(
+                0f,
+                (canvasHeight - height).coerceAtLeast(0f)
+            )
+            val centerX = snapToGrid((canvasWidth - width) / 2f, grid)
+            val centerY = snapToGrid(
+                visibleTop + ((canvasHeight - visibleTop) - height) / 2f,
+                grid
+            )
+            val (spawnX, spawnY) = freeSpawnPosition(
+                buttons = profile.buttons,
+                baseX = centerX,
+                baseY = centerY,
+                width = width,
+                height = height,
+                grid = grid,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight
+            )
             val index = profile.buttons.size
-            val column = index % 4
-            val row = index / 4
             profile.copy(
                 buttons = profile.buttons + RemoteButton(
                     id = id,
                     shape = shape,
-                    x = (20f + column * 78f).coerceAtMost(260f),
-                    y = (20f + row * 96f).coerceAtMost(440f),
-                    width = shape.defaultWidth,
-                    height = shape.defaultHeight,
+                    x = spawnX,
+                    y = spawnY,
+                    width = width,
+                    height = height,
                     color = when (index % 3) {
                         0 -> 0xFF252522.toInt()
                         1 -> 0xFFF5F1E8.toInt()
@@ -226,6 +251,49 @@ class RemoteViewModel(
             )
         }
         _ui.update { it.copy(selectedButtonId = id, selectedElementId = null, editingButtonId = null) }
+    }
+
+    private fun snapToGrid(value: Float, grid: Float): Float =
+        if (grid <= 0f) value else (value / grid).roundToInt() * grid
+
+    private fun freeSpawnPosition(
+        buttons: List<RemoteButton>,
+        baseX: Float,
+        baseY: Float,
+        width: Float,
+        height: Float,
+        grid: Float,
+        canvasWidth: Float,
+        canvasHeight: Float
+    ): Pair<Float, Float> {
+        val maxX = (canvasWidth - width).coerceAtLeast(0f)
+        val maxY = (canvasHeight - height).coerceAtLeast(0f)
+        for (step in 0..24) {
+            val offsets = if (step == 0) {
+                listOf(0 to 0)
+            } else {
+                listOf(
+                    step to step,
+                    -step to step,
+                    step to -step,
+                    0 to step,
+                    step to 0,
+                    -step to 0,
+                    0 to -step,
+                    -step to -step
+                )
+            }
+            for ((dx, dy) in offsets) {
+                val x = (baseX + dx * grid).coerceIn(0f, maxX)
+                val y = (baseY + dy * grid).coerceIn(0f, maxY)
+                val occupied = buttons.any { other ->
+                    x < other.x + other.width && other.x < x + width &&
+                        y < other.y + other.height && other.y < y + height
+                }
+                if (!occupied) return x to y
+            }
+        }
+        return baseX.coerceIn(0f, maxX) to baseY.coerceIn(0f, maxY)
     }
 
     fun addElement(kind: ElementKind) {
@@ -515,17 +583,20 @@ class RemoteViewModel(
         }
     }
 
-    suspend fun learnSignal(): LearnOutcome {
-        _ui.update { it.copy(learning = true) }
-        return try {
-            withContext(Dispatchers.IO) { hardware.learn() }
-        } finally {
-            _ui.update { it.copy(learning = false, learningDirection = null) }
+    suspend fun captureLoop(
+        onFrame: (IrSignal, String) -> Unit,
+        onNotice: (String) -> Unit
+    ) {
+        withContext(Dispatchers.IO) {
+            hardware.captureLoop(
+                onFrame = { signal, source ->
+                    withContext(Dispatchers.Main) { onFrame(signal, source) }
+                },
+                onNotice = { message ->
+                    withContext(Dispatchers.Main) { onNotice(message) }
+                }
+            )
         }
-    }
-
-    fun setLearningDirection(direction: String?) {
-        _ui.update { it.copy(learningDirection = direction) }
     }
 
     fun refreshHardware() {
