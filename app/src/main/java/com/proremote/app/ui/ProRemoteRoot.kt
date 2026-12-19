@@ -36,13 +36,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +60,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -106,14 +106,9 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
     var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
-    val density = LocalDensity.current
     val editingButtonId = ui.editingButtonId
-    val editorSheetState = remember(editingButtonId, density) {
-        ModalBottomSheetState(
-            skipPartiallyExpanded = false,
-            density = density,
-            confirmValueChange = { true }
-        )
+    val editorSheetState = key(editingButtonId) {
+        rememberModalBottomSheetState(skipPartiallyExpanded = false)
     }
 
     LaunchedEffect(ui.editMode) {
