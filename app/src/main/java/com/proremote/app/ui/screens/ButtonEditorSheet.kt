@@ -500,6 +500,7 @@ fun ButtonEditorSheet(
                     },
                     onToggleCapture = { requestCapture() },
                     onAssign = {
+                        if (capturing) stopCapture(message = null)
                         assignManual()
                         if (parseMessage?.startsWith("ASSIGNED") == true) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
