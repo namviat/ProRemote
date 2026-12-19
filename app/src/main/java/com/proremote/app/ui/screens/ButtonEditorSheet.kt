@@ -209,7 +209,7 @@ fun ButtonEditorSheet(
         val text = manualSignalText.trim()
         if (text.isEmpty()) {
             applySignal(null)
-            parseMessage = "SIGNAL CLEARED"
+            parseMessage = null
             return
         }
         when (val result = IrCodec.parseAny(text)) {
@@ -490,7 +490,7 @@ fun ButtonEditorSheet(
                         manualSignalText = text
                         parseMessage = when (val result = IrCodec.parseAny(text)) {
                             is IrParseResult.Success -> "READY · ${result.signal.summary()}"
-                            is IrParseResult.Error -> if (text.isBlank()) null else "INCOMPLETE · ${result.message}"
+                            is IrParseResult.Error -> null
                         }
                     },
                     onClear = {
@@ -1088,12 +1088,14 @@ private fun IrTab(
 
         Spacer(Modifier.height(8.dp))
 
+        val canAssign = manualText.isNotBlank()
         ActionKey(
             label = "ASSIGN TO ${zone.label}",
-            color = SignalOrange,
-            textColor = Ink,
+            color = if (canAssign) SignalOrange else PaperDeep,
+            textColor = if (canAssign) Ink else Ink.copy(alpha = 0.38f),
             muted = false,
             hapticsEnabled = true,
+            enabled = canAssign,
             modifier = Modifier.fillMaxWidth(),
             onClick = onAssign
         )
@@ -1133,7 +1135,7 @@ private fun CaptureToggle(
                 Spacer(Modifier.width(8.dp))
             } else {
                 Icon(
-                    imageVector = remoteIcon("mic"),
+                    imageVector = remoteIcon("sensor"),
                     contentDescription = null,
                     tint = Ink,
                     modifier = Modifier.size(15.dp)

@@ -22,8 +22,6 @@ import com.proremote.app.data.directionKeys
 import com.proremote.app.data.zoneForDirection
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrHardwareManager
-import com.proremote.app.ir.TransmitOutcome
-import com.proremote.app.ir.UsbIrHardware
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +31,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -55,8 +52,7 @@ data class EditorUiState(
 
 class RemoteViewModel(
     private val repository: ProfileRepository,
-    private val hardware: IrHardwareManager,
-    private val usb: UsbIrHardware
+    private val hardware: IrHardwareManager
 ) : ViewModel() {
 
     val store: StateFlow<ProfileStore> = repository.store.stateIn(
@@ -78,17 +74,6 @@ class RemoteViewModel(
             while (isActive) {
                 _hardwareStatus.value = withContext(Dispatchers.IO) { hardware.detect() }
                 delay(2_500)
-            }
-        }
-        viewModelScope.launch {
-            usb.permissionResults.collect { result ->
-                notify(
-                    if (result.granted) {
-                        "USB IR access granted · ${result.deviceName}"
-                    } else {
-                        "USB IR access denied · ${result.deviceName}"
-                    }
-                )
             }
         }
     }
@@ -547,39 +532,15 @@ class RemoteViewModel(
     }
 
     fun fire(button: RemoteButton, direction: String = DPadDirection.Ok, repeat: Boolean = false) {
-        val signal = button.signalForZone(zoneForDirection(direction))
-        if (signal == null) {
-            if (!repeat) {
-                notify("Assign an IR signal to ${button.label} · ${DPadDirection.label(direction)} first.")
-            }
-            return
-        }
-        fireSignal(signal, announceSuccess = false, silent = repeat)
+        val signal = button.signalForZone(zoneForDirection(direction)) ?: return
+        fireSignal(signal, silent = repeat)
     }
 
-    fun testFire(signal: IrSignal) {
-        fireSignal(signal, announceSuccess = true)
-    }
-
-    private fun fireSignal(
-        signal: IrSignal,
-        announceSuccess: Boolean,
-        silent: Boolean = false
-    ) {
+    private fun fireSignal(signal: IrSignal, silent: Boolean = false) {
         viewModelScope.launch {
             val preference = store.value.settings.outputPreference
-            val outcome = withContext(Dispatchers.IO) { hardware.transmit(signal, preference) }
-            if (!silent) {
-                when (outcome) {
-                    is TransmitOutcome.Sent -> if (announceSuccess) {
-                        notify("IR fired · ${outcome.route}")
-                    }
-                    is TransmitOutcome.NeedsPermission -> notify(outcome.message)
-                    is TransmitOutcome.Unavailable -> notify(outcome.message)
-                    is TransmitOutcome.Failed -> notify(outcome.message)
-                }
-                refreshHardware()
-            }
+            withContext(Dispatchers.IO) { hardware.transmit(signal, preference) }
+            if (!silent) refreshHardware()
         }
     }
 
@@ -624,8 +585,7 @@ class RemoteViewModel(
             if (modelClass.isAssignableFrom(RemoteViewModel::class.java)) {
                 return RemoteViewModel(
                     repository = container.profileRepository,
-                    hardware = container.hardwareManager,
-                    usb = container.usbIrHardware
+                    hardware = container.hardwareManager
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")

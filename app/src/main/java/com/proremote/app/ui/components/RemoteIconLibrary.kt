@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -139,6 +140,7 @@ val UtilityIcons: List<RemoteSymbol> = listOf(
     RemoteSymbol("check", "CHECK", "UTILITY", Icons.Rounded.Check),
     RemoteSymbol("copy", "COPY", "UTILITY", Icons.Rounded.ContentCopy),
     RemoteSymbol("close", "CLOSE", "UTILITY", Icons.Rounded.Close),
+    RemoteSymbol("sensor", "IR SENSOR", "UTILITY", Icons.Rounded.Sensors),
     RemoteSymbol("delete", "DELETE", "UTILITY", Icons.Rounded.Delete),
     RemoteSymbol("edit", "EDIT", "UTILITY", Icons.Rounded.Edit)
 )
