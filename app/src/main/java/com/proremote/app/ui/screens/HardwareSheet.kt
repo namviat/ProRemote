@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,14 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.proremote.app.data.OutputPreference
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.UsbIrDeviceInfo
+import com.proremote.app.ui.components.TactileBottomSheet
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.SheetDragHandle
 import com.proremote.app.ui.components.SheetHeader
@@ -54,7 +51,6 @@ import com.proremote.app.ui.theme.Sage
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.Sky
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HardwareSheet(
     status: HardwareStatus,
@@ -67,29 +63,34 @@ fun HardwareSheet(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
+    TactileBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = PaperLight,
-        contentColor = Ink,
-        dragHandle = { SheetDragHandle() }
-    ) {
+        sheetColor = PaperLight,
+        initialVisibleFraction = 0.62f
+    ) { dragModifier ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .then(dragModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                SheetDragHandle()
+            }
             SheetHeader(
                 kicker = "IR HARDWARE",
                 title = "SIGNAL BAY",
                 onClose = onDismiss,
                 muted = muted,
-                hapticsEnabled = hapticsEnabled
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier.then(dragModifier)
             )
 
             Spacer(Modifier.height(14.dp))

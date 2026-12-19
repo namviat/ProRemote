@@ -37,6 +37,7 @@ data class UpdateState(
 @Serializable
 private data class GithubRelease(
     @SerialName("updated_at") val updatedAt: String = "",
+    val body: String = "",
     val assets: List<GithubAsset> = emptyList()
 )
 
@@ -62,6 +63,16 @@ class AppUpdater(context: Context) {
     suspend fun launchCheck() = withContext(Dispatchers.IO) {
         cleanupUpdates()
         val release = fetchRelease() ?: return@withContext
+        // The workflow stamps the commit SHA into the release body. When the
+        // published APK was built from the commit this app was built from,
+        // never offer it as an update even if the upload happened minutes
+        // after the embedded build timestamp.
+        val currentSha = BuildConfig.GIT_SHA.trim()
+        if (currentSha.isNotEmpty() && currentSha != "unknown" &&
+            release.body.contains(currentSha, ignoreCase = true)
+        ) {
+            return@withContext
+        }
         val asset = release.assets.firstOrNull { it.name == APK_NAME } ?: return@withContext
         if (asset.browserDownloadUrl.isBlank()) return@withContext
         val updatedAt = asset.updatedAt.ifBlank { release.updatedAt }

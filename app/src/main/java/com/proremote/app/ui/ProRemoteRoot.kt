@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,11 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,7 +94,6 @@ import kotlin.math.roundToInt
 private val MenuSurface = Color(0xFFF7F5F0)
 private val Signal = Color(0xFFFF5500)
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val store by viewModel.store.collectAsStateWithLifecycle()
@@ -106,10 +104,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
     var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
-    val editingButtonId = ui.editingButtonId
-    val editorSheetState = key(editingButtonId) {
-        rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    }
 
     LaunchedEffect(ui.editMode) {
         if (ui.editMode) menuOpen = false
@@ -251,7 +245,6 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
             activeProfile?.buttons?.firstOrNull { it.id == id }?.let { button ->
                 ButtonEditorSheet(
                     button = button,
-                    sheetState = editorSheetState,
                     hardwareStatus = hardware,
                     muted = settings.muted,
                     hapticsEnabled = settings.hapticsEnabled,
@@ -394,7 +387,12 @@ private fun UpdateAvailableCard(
     TactileSurface(
         modifier = modifier
             .fillMaxWidth(0.86f)
-            .widthIn(max = 330.dp),
+            .widthIn(max = 330.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            ),
         shape = RoundedCornerShape(22.dp),
         color = PaperLight,
         muted = false,
@@ -552,6 +550,11 @@ private fun MenuOverlay(
                 .background(MenuSurface)
                 .border(1.dp, Hairline.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                 .verticalScroll(rememberScrollState())
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
                 .padding(8.dp)
         ) {
             Row(

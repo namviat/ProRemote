@@ -24,10 +24,9 @@ import com.proremote.app.ui.theme.Ink
 import com.proremote.app.ui.theme.PaperLight
 
 @Composable
-fun SheetDragHandle() {
+fun SheetDragHandle(modifier: Modifier = Modifier) {
     Box(
-        Modifier
-            .padding(top = 10.dp, bottom = 8.dp)
+        modifier
             .width(42.dp)
             .height(4.dp)
             .clip(CircleShape)

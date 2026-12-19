@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,22 @@ import kotlin.math.min
 import kotlinx.coroutines.delay
 
 private enum class PadStyle { Solid, Ring, Cross }
+
+/**
+ * Live, draw-phase-only visual state for an inner element that is currently
+ * being dragged/resized/rotated in Studio. Values are absolute visual values
+ * (dp / degrees); the draw layer derives its deltas against the persisted
+ * [ButtonElement], so once the committed model catches up the deltas collapse
+ * to identity with no flash.
+ */
+data class LiveElementTransform(
+    val id: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val rotation: Float
+)
 
 /**
  * Resolves a pointer position to a [ButtonZone].
@@ -124,7 +141,8 @@ fun RemoteButtonView(
     onFireRepeat: ((String) -> Unit)? = null,
     zoneSelectionMode: Boolean = false,
     onZoneSelected: (ButtonZone) -> Unit = {},
-    highlightedZone: ButtonZone? = null
+    highlightedZone: ButtonZone? = null,
+    liveElement: State<LiveElementTransform?>? = null
 ) {
     val shape = remoteButtonShape(button)
     val color = Color(button.color)
@@ -271,6 +289,7 @@ fun RemoteButtonView(
                     ButtonElementView(
                         element = element,
                         fallbackInk = ink,
+                        liveTransform = liveElement,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -364,7 +383,8 @@ private fun StandardButtonContent(button: RemoteButton, ink: Color) {
 fun ButtonElementView(
     element: ButtonElement,
     fallbackInk: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    liveTransform: State<LiveElementTransform?>? = null
 ) {
     val color = element.color?.let { Color(it) } ?: fallbackInk
     Box(
@@ -374,7 +394,17 @@ fun ButtonElementView(
                 width = element.width.coerceIn(12f, 320f).dp,
                 height = element.height.coerceIn(12f, 320f).dp
             )
-            .rotate(element.rotation),
+            .rotate(element.rotation)
+            .graphicsLayer {
+                val live = liveTransform?.value
+                if (live != null && live.id == element.id) {
+                    translationX = (live.x - element.x) * density
+                    translationY = (live.y - element.y) * density
+                    scaleX = if (element.width > 0f) live.width / element.width else 1f
+                    scaleY = if (element.height > 0f) live.height / element.height else 1f
+                    rotationZ = live.rotation - element.rotation
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         if (element.kind == ElementKind.Symbol) {

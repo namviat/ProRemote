@@ -24,11 +24,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,14 +35,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -54,7 +48,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +83,7 @@ import com.proremote.app.ui.components.RemoteIconLibrary
 import com.proremote.app.ui.components.RemoteSymbol
 import com.proremote.app.ui.components.SheetDragHandle
 import com.proremote.app.ui.components.SymbolCategory
+import com.proremote.app.ui.components.TactileBottomSheet
 import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.components.remoteSymbol
@@ -107,11 +101,9 @@ import com.proremote.app.ui.theme.SwatchPalette
 import java.util.UUID
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ButtonEditorSheet(
     button: RemoteButton,
-    sheetState: SheetState,
     hardwareStatus: HardwareStatus,
     muted: Boolean,
     hapticsEnabled: Boolean,
@@ -130,15 +122,11 @@ fun ButtonEditorSheet(
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
     var capturing by remember(button.id) { mutableStateOf(false) }
-    var captureToken by remember(button.id) { mutableStateOf(0L) }
+    val captureSession = remember(button.id) { CaptureSession() }
     var manualSignalText by remember(button.id, activeZone) {
         mutableStateOf(signalText(draft, activeZone))
     }
     var parseMessage by remember(button.id, activeZone) { mutableStateOf<String?>(null) }
-
-    val latestCapturing = rememberUpdatedState(capturing)
-    val latestButtonId = rememberUpdatedState(button.id)
-    val latestZone = rememberUpdatedState(activeZone)
 
     fun updateDraft(next: RemoteButton) {
         draft = next
@@ -157,30 +145,32 @@ fun ButtonEditorSheet(
 
     val zones = draft.shape.zoneLayout
 
+    fun invalidateCaptureSession() {
+        captureSession.token += 1
+        captureSession.active = false
+        captureSession.zone = null
+        capturing = false
+    }
+
     LaunchedEffect(draft.shape) {
         if (activeZone !in zones) {
-            capturing = false
+            invalidateCaptureSession()
             activeZone = defaultZone(draft.shape)
         }
     }
 
-    LaunchedEffect(button.id, activeZone) {
-        capturing = false
-    }
-
     LaunchedEffect(capturing, button.id, activeZone) {
         if (!capturing) return@LaunchedEffect
-        val token = captureToken + 1
-        captureToken = token
-        val sessionButtonId = button.id
+        val session = captureSession
+        session.token += 1
+        val token = session.token
+        session.active = true
+        session.zone = activeZone
         val sessionZone = activeZone
         try {
             onCaptureLoop(
                 { signal, receiver ->
-                    if (latestCapturing.value &&
-                        latestButtonId.value == sessionButtonId &&
-                        latestZone.value == sessionZone
-                    ) {
+                    if (session.active && session.token == token && session.zone == sessionZone) {
                         manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
                             ?: signal.pattern.joinToString(", ")
                         parseMessage =
@@ -188,22 +178,23 @@ fun ButtonEditorSheet(
                     }
                 },
                 { notice ->
-                    if (latestCapturing.value &&
-                        latestButtonId.value == sessionButtonId &&
-                        latestZone.value == sessionZone
-                    ) {
+                    if (session.active && session.token == token && session.zone == sessionZone) {
                         parseMessage = notice
                     }
                 }
             )
         } finally {
-            if (captureToken == token) capturing = false
+            if (session.token == token) {
+                session.active = false
+                session.zone = null
+                if (capturing) capturing = false
+            }
         }
     }
 
     fun selectZone(zone: ButtonZone) {
         if (zone == activeZone) return
-        capturing = false
+        invalidateCaptureSession()
         activeZone = zone
     }
 
@@ -261,7 +252,7 @@ fun ButtonEditorSheet(
     }
 
     fun stopCapture(message: String? = "CAPTURE STOPPED · LAST CODE KEPT") {
-        capturing = false
+        invalidateCaptureSession()
         if (message != null) parseMessage = message
     }
 
@@ -296,36 +287,44 @@ fun ButtonEditorSheet(
         }
     }
 
-    ModalBottomSheet(
+    TactileBottomSheet(
         onDismissRequest = {
             stopCapture(message = null)
             onSave(draft)
             onDismiss()
         },
-        sheetState = sheetState,
-        containerColor = PaperLight,
-        contentColor = Ink,
-        dragHandle = { SheetDragHandle() }
-    ) {
+        sheetColor = PaperLight,
+        initialVisibleFraction = 0.76f
+    ) { dragModifier ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
+                .fillMaxSize()
+                .background(PaperLight)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(PaperLight)
-                    .statusBarsPadding()
                     .padding(horizontal = 20.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .then(dragModifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SheetDragHandle()
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .then(dragModifier)
+                    ) {
                         Eyebrow("BUTTON LAB")
                         Text(
                             text = draft.label.ifBlank { "UNTITLED" },
@@ -433,6 +432,7 @@ fun ButtonEditorSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(top = 12.dp, bottom = 24.dp)
@@ -1473,6 +1473,12 @@ private fun ActionKey(
             }
         }
     }
+}
+
+private class CaptureSession {
+    var token = 0L
+    var active = false
+    var zone: ButtonZone? = null
 }
 
 private fun defaultZone(shape: ButtonShape): ButtonZone {
