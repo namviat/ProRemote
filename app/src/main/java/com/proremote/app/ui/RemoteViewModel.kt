@@ -22,6 +22,8 @@ import com.proremote.app.data.directionKeys
 import com.proremote.app.data.zoneForDirection
 import com.proremote.app.ir.HardwareStatus
 import com.proremote.app.ir.IrHardwareManager
+import com.proremote.app.updater.AppUpdater
+import com.proremote.app.updater.UpdateState
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +51,8 @@ data class EditorUiState(
 
 class RemoteViewModel(
     private val repository: ProfileRepository,
-    private val hardware: IrHardwareManager
+    private val hardware: IrHardwareManager,
+    private val updater: AppUpdater
 ) : ViewModel() {
 
     val store: StateFlow<ProfileStore> = repository.store.stateIn(
@@ -64,6 +67,8 @@ class RemoteViewModel(
     private val _hardwareStatus = MutableStateFlow(HardwareStatus())
     val hardwareStatus: StateFlow<HardwareStatus> = _hardwareStatus.asStateFlow()
 
+    val updateState: StateFlow<UpdateState> = updater.state
+
     init {
         viewModelScope.launch {
             while (isActive) {
@@ -71,6 +76,13 @@ class RemoteViewModel(
                 delay(2_500)
             }
         }
+        viewModelScope.launch { updater.launchCheck() }
+    }
+
+    fun dismissUpdate() = updater.dismiss()
+
+    fun startUpdate() {
+        viewModelScope.launch { updater.downloadAndInstall() }
     }
 
     fun setEditMode(enabled: Boolean) {
@@ -568,7 +580,8 @@ class RemoteViewModel(
             if (modelClass.isAssignableFrom(RemoteViewModel::class.java)) {
                 return RemoteViewModel(
                     repository = container.profileRepository,
-                    hardware = container.hardwareManager
+                    hardware = container.hardwareManager,
+                    updater = container.appUpdater
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")

@@ -6,6 +6,7 @@ import com.proremote.app.ir.AudioJackIrHardware
 import com.proremote.app.ir.BuiltInIrHardware
 import com.proremote.app.ir.IrHardwareManager
 import com.proremote.app.ir.UsbIrHardware
+import com.proremote.app.updater.AppUpdater
 
 class AppContainer(context: Context) {
     val profileRepository = ProfileRepository(context)
@@ -18,4 +19,5 @@ class AppContainer(context: Context) {
         usb = usbIrHardware,
         audioJack = audioJackIrHardware
     )
+    val appUpdater = AppUpdater(context)
 }

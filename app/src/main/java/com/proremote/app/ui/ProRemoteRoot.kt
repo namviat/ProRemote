@@ -87,6 +87,8 @@ import com.proremote.app.ui.theme.PaperDeep
 import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.style
+import com.proremote.app.updater.UpdateState
+import kotlin.math.roundToInt
 
 private val MenuSurface = Color(0xFFF7F5F0)
 private val Signal = Color(0xFFFF5500)
@@ -96,6 +98,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val store by viewModel.store.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hardware by viewModel.hardwareStatus.collectAsStateWithLifecycle()
+    val update by viewModel.updateState.collectAsStateWithLifecycle()
     val activeProfile = store.activeProfile
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
@@ -193,6 +196,15 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                             menuOpen = true
                         }
                     }
+                )
+            }
+
+            if (update.info != null && !ui.editMode && !menuOpen) {
+                UpdateAvailableCard(
+                    state = update,
+                    onLater = { viewModel.dismissUpdate() },
+                    onUpdate = { viewModel.startUpdate() },
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
 
@@ -357,6 +369,135 @@ private fun FloatingModeKey(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableCard(
+    state: UpdateState,
+    onLater: () -> Unit,
+    onUpdate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val busy = state.downloading || state.installing
+    val progress = state.progress.coerceIn(0f, 1f)
+
+    TactileSurface(
+        modifier = modifier
+            .fillMaxWidth(0.86f)
+            .widthIn(max = 330.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = PaperLight,
+        muted = false,
+        hapticsEnabled = false,
+        pressedScale = 1f,
+        elevation = 18.dp
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(SignalOrange)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "UPDATE AVAILABLE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Ink.copy(alpha = 0.52f)
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(
+                text = "A newer ProRemote build is ready. Install it in place - your saved remotes stay untouched.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink.copy(alpha = 0.66f)
+            )
+            Spacer(Modifier.height(14.dp))
+
+            if (busy) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (state.installing) {
+                            "LAUNCHING INSTALLER..."
+                        } else {
+                            "DOWNLOADING UPDATE..."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Ink.copy(alpha = 0.6f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(progress * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Ink
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(PaperDeep)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .background(SignalOrange)
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UpdateKey(
+                        label = "LATER",
+                        color = PaperDeep,
+                        textColor = Ink,
+                        modifier = Modifier.weight(1f),
+                        onClick = onLater
+                    )
+                    UpdateKey(
+                        label = "UPDATE",
+                        color = SignalOrange,
+                        textColor = Ink,
+                        modifier = Modifier.weight(1f),
+                        onClick = onUpdate
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateKey(
+    label: String,
+    color: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    TactileSurface(
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(11.dp),
+        color = color,
+        muted = false,
+        hapticsEnabled = true,
+        onClick = onClick
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = textColor
+            )
         }
     }
 }

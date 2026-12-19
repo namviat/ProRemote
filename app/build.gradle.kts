@@ -1,3 +1,4 @@
+import java.time.Instant
 import java.util.Properties
 
 plugins {
@@ -6,6 +7,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+val buildTimestamp: String = Instant.now().toString()
+val gitSha: String = System.getenv("GITHUB_SHA")?.takeIf { it.isNotBlank() }?.take(7)
+    ?: runCatching {
+        ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+            .directory(rootProject.projectDir)
+            .redirectErrorStream(true)
+            .start()
+            .inputStream.bufferedReader()
+            .readText()
+            .trim()
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "unknown"
 
 android {
     namespace = "com.proremote.app"
@@ -17,6 +30,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        buildConfigField("String", "BUILD_TIMESTAMP", "\"$buildTimestamp\"")
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -72,6 +88,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
