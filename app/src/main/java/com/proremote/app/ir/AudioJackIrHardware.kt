@@ -20,6 +20,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class AudioJackIrHardware(context: Context) {
@@ -135,6 +136,7 @@ class AudioJackIrHardware(context: Context) {
         try {
             record.startRecording()
             while (SystemClock.elapsedRealtime() - startedAt < timeoutMs) {
+                ensureActive()
                 val read = record.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
 
@@ -182,7 +184,10 @@ class AudioJackIrHardware(context: Context) {
 
     private fun finishLearned(pattern: List<Int>): IrSignal? {
         val even = if (pattern.size % 2 == 0) pattern else pattern.dropLast(1)
-        if (even.size < 4) return null
+        if (even.size < 6) return null
+        val duration = even.sumOf { it.toLong() }
+        val meaningful = even.count { it >= 150 }
+        if (duration < 2_000L || meaningful < 4) return null
         return IrSignal(
             frequencyHz = 38_000,
             pattern = even,

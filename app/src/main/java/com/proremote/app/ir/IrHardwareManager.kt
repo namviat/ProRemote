@@ -159,16 +159,26 @@ class IrHardwareManager(
 
         if (status.usbReceivers.isNotEmpty()) {
             jobs += launch(Dispatchers.IO) {
+                var failures = 0
                 while (isActive) {
                     try {
                         val signal = usb.learn(timeoutMs = 2_400L)
+                        failures = 0
                         if (signal != null) onFrame(signal, "USB-C OTG receiver")
                     } catch (error: UsbPermissionRequired) {
                         onNotice(error.message ?: "USB permission is required.")
                         break
                     } catch (error: CancellationException) {
                         throw error
+                    } catch (error: IrHardwareUnavailable) {
+                        onNotice(error.message ?: "USB IR receiver disconnected.")
+                        break
                     } catch (error: Exception) {
+                        failures += 1
+                        if (failures >= 3) {
+                            onNotice(error.message ?: "USB IR receiver stopped responding.")
+                            break
+                        }
                         delay(350)
                     }
                 }
@@ -177,16 +187,26 @@ class IrHardwareManager(
 
         if (status.audioInput) {
             jobs += launch(Dispatchers.IO) {
+                var failures = 0
                 while (isActive) {
                     try {
                         val signal = audioJack.learn(timeoutMs = 2_400L)
+                        failures = 0
                         if (signal != null) onFrame(signal, "3.5 mm IR receiver")
                     } catch (error: AudioPermissionRequired) {
                         onNotice(error.message ?: "Microphone access is required.")
                         break
                     } catch (error: CancellationException) {
                         throw error
+                    } catch (error: IrHardwareUnavailable) {
+                        onNotice(error.message ?: "Audio IR receiver unavailable.")
+                        break
                     } catch (error: Exception) {
+                        failures += 1
+                        if (failures >= 3) {
+                            onNotice(error.message ?: "Audio IR receiver stopped responding.")
+                            break
+                        }
                         delay(350)
                     }
                 }

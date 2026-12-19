@@ -235,18 +235,23 @@ data class RemoteButton(
     /**
      * Resolves a zone signal with legacy fallbacks:
      * zones[zone] wins, then the old dpadSignals/top-level signal fields.
+     * Multi-zone keys only inherit the legacy field for that zone so one
+     * zone's code can never bleed into its neighbours.
      */
     fun signalForZone(zone: ButtonZone): IrSignal? {
         zones[zone]?.irSignal?.let { return it }
-        return signalFor(
-            when (zone) {
-                ButtonZone.CENTER -> DPadDirection.Ok
-                ButtonZone.UP -> DPadDirection.Up
-                ButtonZone.DOWN -> DPadDirection.Down
-                ButtonZone.LEFT -> DPadDirection.Left
-                ButtonZone.RIGHT -> DPadDirection.Right
-            }
-        )
+        val direction = when (zone) {
+            ButtonZone.CENTER -> DPadDirection.Ok
+            ButtonZone.UP -> DPadDirection.Up
+            ButtonZone.DOWN -> DPadDirection.Down
+            ButtonZone.LEFT -> DPadDirection.Left
+            ButtonZone.RIGHT -> DPadDirection.Right
+        }
+        if (shape.zoneCount <= 1) return signalFor(direction)
+        return when (zone) {
+            ButtonZone.CENTER -> dpadSignals[DPadDirection.Ok] ?: signal
+            else -> dpadSignals[direction]
+        }
     }
 
     fun withZoneSignal(zone: ButtonZone, value: IrSignal?): RemoteButton {

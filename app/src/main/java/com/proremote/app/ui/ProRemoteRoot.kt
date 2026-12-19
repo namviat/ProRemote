@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -93,6 +95,7 @@ import kotlin.math.roundToInt
 private val MenuSurface = Color(0xFFF7F5F0)
 private val Signal = Color(0xFFFF5500)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val store by viewModel.store.collectAsStateWithLifecycle()
@@ -103,6 +106,15 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
     var canvasMetrics by remember { mutableStateOf(StudioCanvasMetrics()) }
+    val density = LocalDensity.current
+    val editingButtonId = ui.editingButtonId
+    val editorSheetState = remember(editingButtonId, density) {
+        ModalBottomSheetState(
+            skipPartiallyExpanded = false,
+            density = density,
+            confirmValueChange = { true }
+        )
+    }
 
     LaunchedEffect(ui.editMode) {
         if (ui.editMode) menuOpen = false
@@ -244,6 +256,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
             activeProfile?.buttons?.firstOrNull { it.id == id }?.let { button ->
                 ButtonEditorSheet(
                     button = button,
+                    sheetState = editorSheetState,
                     hardwareStatus = hardware,
                     muted = settings.muted,
                     hapticsEnabled = settings.hapticsEnabled,

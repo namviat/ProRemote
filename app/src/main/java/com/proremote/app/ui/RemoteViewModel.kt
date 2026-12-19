@@ -336,29 +336,40 @@ class RemoteViewModel(
         }
     }
 
-    private val pendingButtonSaves = mutableMapOf<String, Job>()
+    private data class PendingButtonSave(val profileId: String, val button: RemoteButton)
+
+    private val pendingButtonSaves = mutableMapOf<String, PendingButtonSave>()
+    private val buttonSaveJobs = mutableMapOf<String, Job>()
 
     fun updateButtonDebounced(profileId: String, button: RemoteButton, delayMs: Long = 220) {
-        pendingButtonSaves[button.id]?.cancel()
-        pendingButtonSaves[button.id] = viewModelScope.launch {
-            delay(delayMs)
-            repository.mutate { store ->
-                store.copy(
-                    profiles = store.profiles.map { profile ->
-                        if (profile.id != profileId) {
-                            profile
-                        } else {
-                            profile.copy(
-                                buttons = profile.buttons.map {
-                                    if (it.id == button.id) button else it
-                                },
-                                updatedAt = System.currentTimeMillis()
-                            )
-                        }
+        pendingButtonSaves[button.id] = PendingButtonSave(profileId, button)
+        if (buttonSaveJobs[button.id]?.isActive == true) return
+        buttonSaveJobs[button.id] = viewModelScope.launch {
+            try {
+                while (true) {
+                    delay(delayMs)
+                    val pending = pendingButtonSaves.remove(button.id) ?: break
+                    repository.mutate { store ->
+                        store.copy(
+                            profiles = store.profiles.map { profile ->
+                                if (profile.id != pending.profileId) {
+                                    profile
+                                } else {
+                                    profile.copy(
+                                        buttons = profile.buttons.map {
+                                            if (it.id == pending.button.id) pending.button else it
+                                        },
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                }
+                            }
+                        )
                     }
-                )
+                    if (pendingButtonSaves[button.id] == null) break
+                }
+            } finally {
+                buttonSaveJobs.remove(button.id)
             }
-            pendingButtonSaves.remove(button.id)
         }
     }
 

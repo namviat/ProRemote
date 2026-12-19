@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
@@ -153,6 +154,7 @@ class UsbIrHardware(context: Context) {
         val started = SystemClock.elapsedRealtime()
         try {
             while (SystemClock.elapsedRealtime() - started < timeoutMs) {
+                ensureActive()
                 val read = connection.bulkTransfer(receiver.endpoint, buffer, buffer.size, 450)
                 if (read > 0) {
                     collected.write(buffer, 0, read)

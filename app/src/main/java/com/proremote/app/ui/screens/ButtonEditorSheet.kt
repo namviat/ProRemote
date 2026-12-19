@@ -43,18 +43,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,14 +105,13 @@ import com.proremote.app.ui.theme.PaperLight
 import com.proremote.app.ui.theme.SignalOrange
 import com.proremote.app.ui.theme.SwatchPalette
 import java.util.UUID
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ButtonEditorSheet(
     button: RemoteButton,
+    sheetState: ModalBottomSheetState,
     hardwareStatus: HardwareStatus,
     muted: Boolean,
     hapticsEnabled: Boolean,
@@ -123,17 +122,23 @@ fun ButtonEditorSheet(
         onNotice: (String) -> Unit
     ) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember(button.id) { mutableStateOf(button) }
     var tab by remember(button.id) { mutableStateOf("STYLE") }
     var activeZone by remember(button.id) {
         mutableStateOf(defaultZone(button.shape))
     }
-    val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var capturing by remember { mutableStateOf(false) }
-    var captureJob by remember { mutableStateOf<Job?>(null) }
+    var capturing by remember(button.id) { mutableStateOf(false) }
+    var captureToken by remember(button.id) { mutableStateOf(0L) }
+    var manualSignalText by remember(button.id, activeZone) {
+        mutableStateOf(signalText(draft, activeZone))
+    }
+    var parseMessage by remember(button.id, activeZone) { mutableStateOf<String?>(null) }
+
+    val latestCapturing = rememberUpdatedState(capturing)
+    val latestButtonId = rememberUpdatedState(button.id)
+    val latestZone = rememberUpdatedState(activeZone)
 
     fun updateDraft(next: RemoteButton) {
         draft = next
@@ -150,23 +155,56 @@ fun ButtonEditorSheet(
     var saturation by remember(button.id) { mutableStateOf(hslOf(button.color)[1]) }
     var lightness by remember(button.id) { mutableStateOf(hslOf(button.color)[2]) }
 
-    var manualSignalText by remember(button.id) { mutableStateOf("") }
-    var parseMessage by remember(button.id) { mutableStateOf<String?>(null) }
-
     val zones = draft.shape.zoneLayout
 
     LaunchedEffect(draft.shape) {
-        if (activeZone !in zones) activeZone = defaultZone(draft.shape)
+        if (activeZone !in zones) {
+            capturing = false
+            activeZone = defaultZone(draft.shape)
+        }
     }
 
     LaunchedEffect(button.id, activeZone) {
-        captureJob?.cancel()
-        captureJob = null
         capturing = false
-        val signal = draft.signalForZone(activeZone)
-        manualSignalText = signal?.hexCode?.takeIf { it.isNotBlank() }
-            ?: signal?.pattern?.joinToString(", ").orEmpty()
-        parseMessage = null
+    }
+
+    LaunchedEffect(capturing, button.id, activeZone) {
+        if (!capturing) return@LaunchedEffect
+        val token = captureToken + 1
+        captureToken = token
+        val sessionButtonId = button.id
+        val sessionZone = activeZone
+        try {
+            onCaptureLoop(
+                { signal, receiver ->
+                    if (latestCapturing.value &&
+                        latestButtonId.value == sessionButtonId &&
+                        latestZone.value == sessionZone
+                    ) {
+                        manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
+                            ?: signal.pattern.joinToString(", ")
+                        parseMessage =
+                            "CAPTURED · $receiver · ${signal.frequencyHz / 1000} kHz"
+                    }
+                },
+                { notice ->
+                    if (latestCapturing.value &&
+                        latestButtonId.value == sessionButtonId &&
+                        latestZone.value == sessionZone
+                    ) {
+                        parseMessage = notice
+                    }
+                }
+            )
+        } finally {
+            if (captureToken == token) capturing = false
+        }
+    }
+
+    fun selectZone(zone: ButtonZone) {
+        if (zone == activeZone) return
+        capturing = false
+        activeZone = zone
     }
 
     fun currentTargetColor(): Int =
@@ -223,8 +261,6 @@ fun ButtonEditorSheet(
     }
 
     fun stopCapture(message: String? = "CAPTURE STOPPED · LAST CODE KEPT") {
-        captureJob?.cancel()
-        captureJob = null
         capturing = false
         if (message != null) parseMessage = message
     }
@@ -233,22 +269,6 @@ fun ButtonEditorSheet(
         if (capturing) return
         capturing = true
         parseMessage = "LISTENING · POINT YOUR REMOTE AT THE RECEIVER"
-        captureJob = scope.launch {
-            try {
-                onCaptureLoop(
-                    { signal, receiver ->
-                        manualSignalText = signal.hexCode?.takeIf { it.isNotBlank() }
-                            ?: signal.pattern.joinToString(", ")
-                        parseMessage =
-                            "CAPTURED · $receiver · ${signal.frequencyHz / 1000} kHz"
-                    },
-                    { notice -> parseMessage = notice }
-                )
-            } finally {
-                capturing = false
-                captureJob = null
-            }
-        }
     }
 
     val recordPermissionLauncher = rememberLauncherForActivityResult(
@@ -378,7 +398,7 @@ fun ButtonEditorSheet(
                         onFire = {},
                         onSelect = {},
                         zoneSelectionMode = zones.size > 1,
-                        onZoneSelected = { activeZone = it },
+                        onZoneSelected = { selectZone(it) },
                         highlightedZone = if (zones.size > 1) activeZone else null,
                         modifier = Modifier
                             .size(
@@ -396,7 +416,7 @@ fun ButtonEditorSheet(
                         activeZone = activeZone,
                         muted = muted,
                         hapticsEnabled = hapticsEnabled,
-                        onZone = { activeZone = it }
+                        onZone = { selectZone(it) }
                     )
                 }
 
@@ -1459,6 +1479,12 @@ private fun defaultZone(shape: ButtonShape): ButtonZone {
     val zones = shape.zoneLayout
     return if (ButtonZone.CENTER in zones) ButtonZone.CENTER
     else zones.firstOrNull() ?: ButtonZone.CENTER
+}
+
+private fun signalText(button: RemoteButton, zone: ButtonZone): String {
+    val signal = button.signalForZone(zone)
+    return signal?.hexCode?.takeIf { it.isNotBlank() }
+        ?: signal?.pattern?.joinToString(", ").orEmpty()
 }
 
 private fun shapeLabel(shape: ButtonShape): String = when (shape) {
