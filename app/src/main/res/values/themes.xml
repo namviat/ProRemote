@@ -7,22 +7,21 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <!-- Matches the matte Paper surface behind Compose so no dark or white
-             frame can flash between the splash handoff and the remote UI. -->
-        <item name="android:windowBackground">#F2EEE4</item>
+        <!-- Deep matte obsidian matches the outer edge of the hardware icon and
+             the splash background, regardless of selected chassis finish. -->
+        <item name="android:windowBackground">#141518</item>
         <item name="android:colorAccent">#F25C2A</item>
     </style>
 
     <style name="Theme.ProRemote.Splash" parent="Theme.SplashScreen">
-        <!-- Warm matte Paper background: flows straight into the app's
-             #FAF7F0 -> #F2EEE4 -> #E5DED0 studio canvas while the obsidian
-             circular icon pops like a GPay badge. -->
-        <item name="windowSplashScreenBackground">#F2EEE4</item>
-        <item name="android:windowSplashScreenBackground">#F2EEE4</item>
+        <!-- Deep matte obsidian (#141518) blends with the outer edge of the
+             hardware icon and stays neutral across all four chassis finishes. -->
+        <item name="windowSplashScreenBackground">#141518</item>
+        <item name="android:windowSplashScreenBackground">#141518</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">#F2EEE4</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#F2EEE4</item>
+        <item name="windowSplashScreenIconBackgroundColor">#141518</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#141518</item>
         <item name="windowSplashScreenBrandingImage">@drawable/splash_branding</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
         <item name="postSplashScreenTheme">@style/Theme.ProRemote</item>
