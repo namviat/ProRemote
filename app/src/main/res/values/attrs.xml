@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compat alias so the splash theme can expose the branding wordmark under
+         the library's unprefixed namespace on every API level. API 31+ reads
+         android:windowSplashScreenBrandingImage directly. -->
+    <attr name="windowSplashScreenBrandingImage" format="reference" />
+</resources>
