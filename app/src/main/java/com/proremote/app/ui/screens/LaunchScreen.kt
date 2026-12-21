@@ -2,7 +2,6 @@ package com.proremote.app.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -60,82 +58,86 @@ internal val ProRemoteTips = listOf(
  * First-frame launch surface shown only while DataStore has not delivered its
  * initial snapshot yet. It has no timer and no minimum hold: the readiness
  * signal removes it the instant the state is ready.
+ *
+ * The icon is pinned to the exact center of the screen and uses the same
+ * circular mask, asset and size as the Android 12+ system splash, so the
+ * handoff between the OS splash and this surface is invisible. The tip sits
+ * in its own bottom-aligned layer and can never shift the icon.
  */
 @Composable
 fun LaunchScreen(modifier: Modifier = Modifier) {
     val tip = remember { ProRemoteTips.random() }
 
-    Box(
-        modifier = modifier.background(Obsidian),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 360.dp)
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Box(modifier = modifier.fillMaxSize().background(Obsidian)) {
+        // Centered splash icon - identical mask, asset and position to the OS splash.
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(214.dp)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(TipAccent.copy(alpha = 0.16f), Color.Transparent)
-                            ),
-                            CircleShape
-                        )
+            Box(
+                Modifier
+                    .size(160.dp)
+                    .clip(CircleShape)
+                    // Matches the 6% inset of drawable/ic_launcher_foreground used
+                    // by the system splash, so the rendered content is identical.
+                    .padding(9.6.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground_img),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
                 )
-                Box(
-                    Modifier
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground_img),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+            }
+        }
+
+        // Independent bottom layer: the tip never affects the icon's position.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 64.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .width(14.dp)
+                            .height(2.dp)
+                            .background(TipAccent.copy(alpha = 0.8f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "STUDIO TIP",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.8.sp
+                        ),
+                        color = TipSilver
                     )
                 }
-            }
 
-            Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(10.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .width(14.dp)
-                        .height(2.dp)
-                        .background(TipAccent.copy(alpha = 0.8f))
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "STUDIO TIP",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.8.sp
+                    text = tip,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        letterSpacing = 0.2.sp
                     ),
-                    color = TipSilver
+                    color = TipInk,
+                    textAlign = TextAlign.Center
                 )
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = tip,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    letterSpacing = 0.2.sp
-                ),
-                color = TipInk,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }
