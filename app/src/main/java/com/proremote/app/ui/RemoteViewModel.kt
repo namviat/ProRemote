@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -67,9 +68,21 @@ class RemoteViewModel(
     private val _hardwareStatus = MutableStateFlow(HardwareStatus())
     val hardwareStatus: StateFlow<HardwareStatus> = _hardwareStatus.asStateFlow()
 
+    private val _isReady = MutableStateFlow(false)
+
+    /**
+     * True once DataStore has delivered its first real snapshot. The launch
+     * screen is dismissed on exactly this signal - never on a timer.
+     */
+    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
     val updateState: StateFlow<UpdateState> = updater.state
 
     init {
+        viewModelScope.launch {
+            repository.store.first()
+            _isReady.value = true
+        }
         viewModelScope.launch {
             while (isActive) {
                 _hardwareStatus.value = withContext(Dispatchers.IO) { hardware.detect() }

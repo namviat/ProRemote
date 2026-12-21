@@ -7,6 +7,14 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#141518</item>
         <item name="android:colorAccent">#F25C2A</item>
+    </style>
+
+    <style name="Theme.ProRemote.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#141518</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenIconBackgroundColor">#141518</item>
+        <item name="postSplashScreenTheme">@style/Theme.ProRemote</item>
     </style>
 </resources>

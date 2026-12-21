@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Power ring with a gap at the top -->
+    <path
+        android:pathData="M63.57,44.21 A18,18 0 1 1 40.43,44.21"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- Power stem -->
+    <path
+        android:pathData="M52,32 L52,56"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- Pencil, rotated toward the upper right -->
+    <group
+        android:pivotX="72"
+        android:pivotY="37"
+        android:rotation="-45">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M65,37 L71,34 L71,40 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M71,34 h5 a3,3 0 0 1 0,6 h-5 z" />
+    </group>
+</vector>

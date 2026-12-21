@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proremote.app.data.AppSettings
@@ -82,6 +83,7 @@ import com.proremote.app.ui.components.TactileSurface
 import com.proremote.app.ui.components.remoteIcon
 import com.proremote.app.ui.screens.ButtonEditorSheet
 import com.proremote.app.ui.screens.HardwareSheet
+import com.proremote.app.ui.screens.LaunchScreen
 import com.proremote.app.ui.screens.ProfilesSheet
 import com.proremote.app.ui.screens.RemoteSwitcherOverlay
 import com.proremote.app.ui.screens.StudioCanvas
@@ -105,6 +107,7 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val hardware by viewModel.hardwareStatus.collectAsStateWithLifecycle()
     val update by viewModel.updateState.collectAsStateWithLifecycle()
+    val ready by viewModel.isReady.collectAsStateWithLifecycle()
     val activeProfile = store.activeProfile
     val settings = store.settings
     var menuOpen by remember { mutableStateOf(false) }
@@ -323,6 +326,14 @@ fun ProRemoteRoot(viewModel: RemoteViewModel) {
                 onSelectProfile = { viewModel.selectProfile(it) },
                 onCreateRemote = { viewModel.createRemote() },
                 onDismiss = { viewModel.showSwitcher(false) }
+            )
+        }
+
+        if (!ready) {
+            LaunchScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(100f)
             )
         }
     }
