@@ -39,21 +39,21 @@ private val TipAccent = Color(0xFFF0542B)
 
 /** Curated from the features that actually ship in ProRemote. */
 internal val ProRemoteTips = listOf(
-    "Every zone on a D-pad, ring or plus key stores its own IR code. Pick a zone pill in Button Lab first.",
-    "Zone dots show what is already learned: a dot on UP but not DOWN means only UP carries a signal.",
-    "In Studio, drag a key and let SNAP and GUIDES latch it to the grid, the canvas center or a neighbor.",
-    "Select a key in Studio to resize it from the edge grips or rotate it from the handle above.",
-    "Tap a key, then drag, resize or rotate its inner icon and text. The quickbar recolors and resizes them.",
+    "Each zone on a D-pad or ring key stores its own IR code. Pick the zone pill first.",
+    "Zone dots mark learned directions - a dot on UP means only UP has a signal.",
+    "Drag keys in Studio; SNAP and GUIDES latch them to the grid, center or neighbors.",
+    "Select a key to resize from the edge grips or rotate from the handle above.",
+    "Tap a key, then drag, resize or rotate its inner icon and text. The quickbar does the rest.",
     "CORNER SCULPT gives every corner its own radius; EDGE CROP and INNER BEVEL refine the bezel.",
-    "Button Lab parses NEC hex, Pronto hex and raw microsecond bursts - paste codes from any IR database.",
-    "Capture is zone-scoped: switching the zone pill stops listening, so codes never land on the wrong direction.",
-    "ProRemote transmits through built-in consumer IR, a USB-C IR receiver or a 3.5 mm audio-jack receiver.",
-    "Hold a directional zone on a live remote to repeat the command; a single tap sends one burst.",
-    "Long-press the live canvas for 900 ms to open the remote switcher without leaving your session.",
-    "Duplicate a remote as a template, then rename or delete profiles from REMOTES / PRESETS.",
-    "Every edit auto-saves through a debounced serialized write - there is no save button to forget.",
-    "Layer overlapping keys with BACK, FRONT and DUP; DEL removes the selected key.",
-    "Swap chassis finishes - Matte Cream, Anodized Silver, Soft-Touch Black or Brushed Gunmetal - in Studio."
+    "Paste NEC hex, Pronto hex or raw microsecond bursts - Button Lab parses them all.",
+    "Capture is zone-scoped: switching zones stops listening, so codes never land wrong.",
+    "Transmit through built-in IR, a USB-C receiver or a 3.5 mm audio-jack receiver.",
+    "Hold a directional zone to repeat; a single tap sends one burst.",
+    "Long-press the live canvas for 900 ms to open the remote switcher.",
+    "Duplicate a remote as a template, then rename or delete profiles in REMOTES / PRESETS.",
+    "Every edit auto-saves through a debounced serialized write - no save button to forget.",
+    "Layer keys with BACK, FRONT and DUP; DEL removes the selected key.",
+    "Swap chassis finishes in Studio - Matte Cream, Silver, Black or Gunmetal."
 )
 
 /**
@@ -71,8 +71,8 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 320.dp)
-                .padding(horizontal = 32.dp),
+                .widthIn(max = 360.dp)
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -129,8 +129,8 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
                 text = tip,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     letterSpacing = 0.2.sp
                 ),
                 color = TipInk,
