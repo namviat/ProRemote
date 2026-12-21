@@ -14,9 +14,12 @@ import com.proremote.app.ui.theme.ProRemoteTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Hand the system splash over to the theme immediately. The Compose
-        // launch surface takes over on the first frame and leaves on isReady.
-        installSplashScreen()
+        // Hand the system splash over to the theme immediately. Removing the
+        // splash view on exit leaves no second icon screen behind: the first
+        // Compose frame is already the matching launch surface.
+        installSplashScreen().setOnExitAnimationListener { splashView ->
+            splashView.remove()
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(

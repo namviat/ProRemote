@@ -78,7 +78,7 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
             Box(contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .size(172.dp)
+                        .size(214.dp)
                         .background(
                             Brush.radialGradient(
                                 listOf(TipAccent.copy(alpha = 0.16f), Color.Transparent)
@@ -88,7 +88,7 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
                 )
                 Box(
                     Modifier
-                        .size(124.dp)
+                        .size(160.dp)
                         .clip(CircleShape)
                         .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
                 ) {
